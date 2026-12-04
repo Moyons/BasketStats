@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-11-29T21:19:25.683Z",
+  "actualizado": "2026-12-04T21:47:19.810Z",
   "equipo": "CHAVALITROS",
   "fuente": "https://www.fbm.es/es/horarios-y-resultados",
   "clasificacion": [
@@ -46,25 +46,15 @@
     {
       "puesto": 5,
       "nombre": "CHUPITIMANGUIS",
-      "pj": 6,
+      "pj": 5,
       "pg": 4,
-      "pp": 2,
+      "pp": 1,
       "pf": 279,
-      "pc": 200,
-      "puntos": 10
+      "pc": 180,
+      "puntos": 9
     },
     {
       "puesto": 6,
-      "nombre": "RIF",
-      "pj": 6,
-      "pg": 4,
-      "pp": 2,
-      "pf": 249,
-      "pc": 188,
-      "puntos": 10
-    },
-    {
-      "puesto": 7,
       "nombre": "LOS KHINKIS RUSOS",
       "pj": 6,
       "pg": 3,
@@ -74,7 +64,7 @@
       "puntos": 9
     },
     {
-      "puesto": 8,
+      "puesto": 7,
       "nombre": "VALLEKAS BASKET",
       "pj": 7,
       "pg": 2,
@@ -84,7 +74,7 @@
       "puntos": 9
     },
     {
-      "puesto": 9,
+      "puesto": 8,
       "nombre": "LITROS DE MAHOU",
       "pj": 7,
       "pg": 2,
@@ -92,6 +82,16 @@
       "pf": 275,
       "pc": 431,
       "puntos": 9
+    },
+    {
+      "puesto": 9,
+      "nombre": "RIF",
+      "pj": 5,
+      "pg": 3,
+      "pp": 2,
+      "pf": 229,
+      "pc": 188,
+      "puntos": 8
     },
     {
       "puesto": 10,
@@ -195,8 +195,8 @@
     },
     {
       "jornada": "Jornada 8",
-      "fecha": "2026-12-13T14:00",
-      "fechaTexto": "13/12/202614:00",
+      "fecha": "2026-12-20T13:30",
+      "fechaTexto": "20/12/202613:30",
       "local": "CHAVALITROS",
       "visitante": "LITROS DE MAHOU",
       "esLocal": true,
@@ -589,9 +589,9 @@
       "fecha": "2026-11-21T15:45",
       "local": "RIF",
       "visitante": "CHUPITIMANGUIS",
-      "puntosLocal": 20,
-      "puntosVisitante": 0,
-      "jugado": true
+      "puntosLocal": null,
+      "puntosVisitante": null,
+      "jugado": false
     },
     {
       "jornada": "Jornada 6",
@@ -721,7 +721,7 @@
     },
     {
       "jornada": "Jornada 8",
-      "fecha": "2026-12-13T14:00",
+      "fecha": "2026-12-20T13:30",
       "local": "CHAVALITROS",
       "visitante": "LITROS DE MAHOU",
       "puntosLocal": null,
