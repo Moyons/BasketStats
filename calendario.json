@@ -1,30 +1,60 @@
 {
-  "actualizado": "2026-12-12T06:53:51.652Z",
+  "actualizado": "2026-12-13T23:52:59.075Z",
   "equipo": "CHAVALITROS",
   "fuente": "https://www.fbm.es/es/horarios-y-resultados",
   "clasificacion": [
     {
       "puesto": 1,
       "nombre": "MDA",
-      "pj": 5,
-      "pg": 5,
+      "pj": 6,
+      "pg": 6,
       "pp": 0,
-      "pf": 297,
-      "pc": 121,
-      "puntos": 10
+      "pf": 341,
+      "pc": 148,
+      "puntos": 12
     },
     {
       "puesto": 2,
       "nombre": "NABUCO TD",
-      "pj": 5,
-      "pg": 5,
+      "pj": 6,
+      "pg": 6,
       "pp": 0,
-      "pf": 278,
-      "pc": 169,
-      "puntos": 10
+      "pf": 333,
+      "pc": 212,
+      "puntos": 12
     },
     {
       "puesto": 3,
+      "nombre": "CHUPITIMANGUIS",
+      "pj": 6,
+      "pg": 5,
+      "pp": 1,
+      "pf": 349,
+      "pc": 212,
+      "puntos": 11
+    },
+    {
+      "puesto": 4,
+      "nombre": "TROPICALEROS",
+      "pj": 7,
+      "pg": 4,
+      "pp": 3,
+      "pf": 328,
+      "pc": 249,
+      "puntos": 11
+    },
+    {
+      "puesto": 5,
+      "nombre": "LOS KHINKIS RUSOS",
+      "pj": 7,
+      "pg": 4,
+      "pp": 3,
+      "pf": 286,
+      "pc": 271,
+      "puntos": 11
+    },
+    {
+      "puesto": 6,
       "nombre": "CHAVALITROS",
       "pj": 6,
       "pg": 4,
@@ -34,37 +64,17 @@
       "puntos": 10
     },
     {
-      "puesto": 4,
-      "nombre": "TROPICALEROS",
-      "pj": 6,
-      "pg": 4,
-      "pp": 2,
-      "pf": 297,
-      "pc": 214,
-      "puntos": 10
-    },
-    {
-      "puesto": 5,
-      "nombre": "CHUPITIMANGUIS",
-      "pj": 5,
-      "pg": 4,
-      "pp": 1,
-      "pf": 279,
-      "pc": 180,
-      "puntos": 9
-    },
-    {
-      "puesto": 6,
-      "nombre": "LOS KHINKIS RUSOS",
+      "puesto": 7,
+      "nombre": "RIF",
       "pj": 6,
       "pg": 3,
       "pp": 3,
-      "pf": 251,
-      "pc": 240,
+      "pf": 256,
+      "pc": 232,
       "puntos": 9
     },
     {
-      "puesto": 7,
+      "puesto": 8,
       "nombre": "VALLEKAS BASKET",
       "pj": 7,
       "pg": 2,
@@ -74,7 +84,7 @@
       "puntos": 9
     },
     {
-      "puesto": 8,
+      "puesto": 9,
       "nombre": "LITROS DE MAHOU",
       "pj": 7,
       "pg": 2,
@@ -84,34 +94,24 @@
       "puntos": 9
     },
     {
-      "puesto": 9,
-      "nombre": "RIF",
-      "pj": 5,
-      "pg": 3,
-      "pp": 2,
-      "pf": 229,
-      "pc": 188,
-      "puntos": 8
-    },
-    {
       "puesto": 10,
       "nombre": "WILD BOYS",
-      "pj": 7,
+      "pj": 8,
       "pg": 1,
-      "pp": 6,
-      "pf": 189,
-      "pc": 360,
-      "puntos": 8
+      "pp": 7,
+      "pf": 232,
+      "pc": 415,
+      "puntos": 9
     },
     {
       "puesto": 11,
       "nombre": "ENFERMOS DEL ARO",
-      "pj": 7,
+      "pj": 8,
       "pg": 0,
-      "pp": 7,
-      "pf": 169,
-      "pc": 334,
-      "puntos": 7
+      "pp": 8,
+      "pf": 201,
+      "pc": 404,
+      "puntos": 8
     }
   ],
   "partidos": [
@@ -688,36 +688,36 @@
       "fecha": "2026-12-13T09:00",
       "local": "CHUPITIMANGUIS",
       "visitante": "ENFERMOS DEL ARO",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 70,
+      "puntosVisitante": 32,
+      "jugado": true
     },
     {
       "jornada": "Jornada 8",
       "fecha": "2026-12-13T10:15",
       "local": "WILD BOYS",
       "visitante": "NABUCO TD",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 43,
+      "puntosVisitante": 55,
+      "jugado": true
     },
     {
       "jornada": "Jornada 8",
       "fecha": "2026-12-13T11:30",
       "local": "RIF",
       "visitante": "MDA",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 27,
+      "puntosVisitante": 44,
+      "jugado": true
     },
     {
       "jornada": "Jornada 8",
       "fecha": "2026-12-13T12:45",
       "local": "TROPICALEROS",
       "visitante": "LOS KHINKIS RUSOS",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 31,
+      "puntosVisitante": 35,
+      "jugado": true
     },
     {
       "jornada": "Jornada 8",
