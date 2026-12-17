@@ -788,6 +788,9 @@
   // partido va siempre arriba y debajo hay tres submenús: Clasificación
   // (por defecto), Nuestro calendario y Jornadas (con selector de jornada).
   let ligaData = null;
+  // Liga > Equipos (estadísticas de jugadores de cada equipo) oculto de momento.
+  // Poner a true para volver a mostrarlo y que tocar un equipo lleve a él.
+  const LIGA_EQUIPOS_VISIBLE = false;
   let ligaTab = "clasif";
   let ligaJornada = null;
   let ligaJornadaScroll = null;
@@ -833,7 +836,7 @@
     };
 
     const pills = el(`<div class="pill-toggle fill"></div>`);
-    [["clasif", "Clasificación"], ["calendario", "Calendario"], ["jornadas", "Jornadas"], ["jugadores", "Equipos"]].forEach(([k, label]) => {
+    [["clasif", "Clasificación"], ["calendario", "Calendario"], ["jornadas", "Jornadas"], ["jugadores", "Equipos"]].filter(([k]) => k !== "jugadores" || LIGA_EQUIPOS_VISIBLE).forEach(([k, label]) => {
       const b = el(`<button type="button" class="${ligaTab === k ? "active" : ""}">${label}</button>`);
       b.addEventListener("click", () => { ligaTab = k; pintarLiga(container); });
       pills.appendChild(b);
@@ -857,6 +860,7 @@
   function irAEquipo(nombre, container) {
     const n = String(nombre).toUpperCase();
     if (n === (ligaData.equipo || "").toUpperCase()) { seasonTab = "equipo"; go("/season"); return; }
+    if (!LIGA_EQUIPOS_VISIBLE) return;
     ligaTab = "jugadores";
     ligaJugEquipo = n;
     pintarLiga(container);
