@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-14T04:25:41.488Z",
+  "actualizado": "2026-12-17T20:35:28.680Z",
   "equipo": "CHAVALITROS",
   "fuente": "https://www.fbm.es/es/horarios-y-resultados",
   "clasificacion": [
@@ -720,6 +720,15 @@
       "jugado": true
     },
     {
+      "jornada": "Jornada 5",
+      "fecha": "2026-12-20T12:15",
+      "local": "MDA",
+      "visitante": "NABUCO TD",
+      "puntosLocal": null,
+      "puntosVisitante": null,
+      "jugado": false
+    },
+    {
       "jornada": "Jornada 8",
       "fecha": "2026-12-20T13:30",
       "local": "CHAVALITROS",
@@ -1354,15 +1363,6 @@
       "fecha": "2027-12-10T12:45",
       "local": "MDA",
       "visitante": "TROPICALEROS",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
-    },
-    {
-      "jornada": "Jornada 5",
-      "fecha": "2027-12-20T13:30",
-      "local": "MDA",
-      "visitante": "NABUCO TD",
       "puntosLocal": null,
       "puntosVisitante": null,
       "jugado": false
