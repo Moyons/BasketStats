@@ -1,30 +1,40 @@
 {
-  "actualizado": "2026-12-18T18:34:38.126Z",
+  "actualizado": "2026-12-20T14:38:10.103Z",
   "equipo": "CHAVALITROS",
   "fuente": "https://www.fbm.es/es/horarios-y-resultados",
   "clasificacion": [
     {
       "puesto": 1,
       "nombre": "MDA",
-      "pj": 6,
-      "pg": 6,
+      "pj": 7,
+      "pg": 7,
       "pp": 0,
-      "pf": 341,
-      "pc": 148,
-      "puntos": 12
+      "pf": 404,
+      "pc": 189,
+      "puntos": 14
     },
     {
       "puesto": 2,
       "nombre": "NABUCO TD",
-      "pj": 6,
+      "pj": 7,
       "pg": 6,
-      "pp": 0,
-      "pf": 333,
-      "pc": 212,
-      "puntos": 12
+      "pp": 1,
+      "pf": 374,
+      "pc": 275,
+      "puntos": 13
     },
     {
       "puesto": 3,
+      "nombre": "CHAVALITROS",
+      "pj": 7,
+      "pg": 5,
+      "pp": 2,
+      "pf": 295,
+      "pc": 202,
+      "puntos": 12
+    },
+    {
+      "puesto": 4,
       "nombre": "CHUPITIMANGUIS",
       "pj": 6,
       "pg": 5,
@@ -34,7 +44,7 @@
       "puntos": 11
     },
     {
-      "puesto": 4,
+      "puesto": 5,
       "nombre": "TROPICALEROS",
       "pj": 7,
       "pg": 4,
@@ -44,7 +54,7 @@
       "puntos": 11
     },
     {
-      "puesto": 5,
+      "puesto": 6,
       "nombre": "LOS KHINKIS RUSOS",
       "pj": 7,
       "pg": 4,
@@ -54,17 +64,17 @@
       "puntos": 11
     },
     {
-      "puesto": 6,
-      "nombre": "CHAVALITROS",
-      "pj": 6,
-      "pg": 4,
-      "pp": 2,
-      "pf": 253,
-      "pc": 161,
+      "puesto": 7,
+      "nombre": "LITROS DE MAHOU",
+      "pj": 8,
+      "pg": 2,
+      "pp": 6,
+      "pf": 316,
+      "pc": 473,
       "puntos": 10
     },
     {
-      "puesto": 7,
+      "puesto": 8,
       "nombre": "RIF",
       "pj": 6,
       "pg": 3,
@@ -74,23 +84,13 @@
       "puntos": 9
     },
     {
-      "puesto": 8,
+      "puesto": 9,
       "nombre": "VALLEKAS BASKET",
       "pj": 7,
       "pg": 2,
       "pp": 5,
       "pf": 224,
       "pc": 343,
-      "puntos": 9
-    },
-    {
-      "puesto": 9,
-      "nombre": "LITROS DE MAHOU",
-      "pj": 7,
-      "pg": 2,
-      "pp": 5,
-      "pf": 275,
-      "pc": 431,
       "puntos": 9
     },
     {
@@ -201,10 +201,10 @@
       "visitante": "LITROS DE MAHOU",
       "esLocal": true,
       "rival": "LITROS DE MAHOU",
-      "puntosLocal": null,
-      "puntosVisitante": null,
+      "puntosLocal": 42,
+      "puntosVisitante": 41,
       "campo": "MORATALAZ P2c/ VALDEBERNARDO, 2 28030, Madrid",
-      "jugado": false
+      "jugado": true
     },
     {
       "jornada": "Jornada 9",
@@ -724,18 +724,18 @@
       "fecha": "2026-12-20T12:15",
       "local": "MDA",
       "visitante": "NABUCO TD",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 63,
+      "puntosVisitante": 41,
+      "jugado": true
     },
     {
       "jornada": "Jornada 8",
       "fecha": "2026-12-20T13:30",
       "local": "CHAVALITROS",
       "visitante": "LITROS DE MAHOU",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
+      "puntosLocal": 42,
+      "puntosVisitante": 41,
+      "jugado": true
     },
     {
       "jornada": "Jornada 9",
