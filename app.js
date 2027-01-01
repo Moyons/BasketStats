@@ -1504,55 +1504,6 @@
     im.src = retratoCache[k];
   }
 
-  /* ---------- Jugador de cuerpo entero ----------
-     Mismo retrato, de pie, con la equipación negra y el balón bajo el brazo.
-     El rótulo y los números son trazos: una imagen SVG no puede usar fuentes web. */
-  const CUERPO = (() => {
-    // Letras de la equipación: trazos de bloque, sin depender de ninguna fuente
-    const LET={C:'M9 3.5L7 1H3L1 3.5V10.5L3 13H7L9 10.5',H:'M1 0V14M9 0V14M1 7H9',A:'M1 14V4L4 1H6L9 4V14M1 8.5H9',V:'M1 0V8L5 13L9 8V0',L:'M1 0V13H9',I:'M5 0V14M2 1H8M2 13H8',T:'M0 1H10M5 1V14',R:'M1 14V1H7L9 3V5.5L7 7.5H1M5.5 7.5L9 14',O:'M3 1H7L9 3.5V10.5L7 13H3L1 10.5V3.5Z',S:'M9 3.5L7 1H3L1 3.5V5L3 7H7L9 9V10.5L7 13H3L1 10.5',
-    0:'M3 1H7L9 3.5V10.5L7 13H3L1 10.5V3.5Z',1:'M2 3.5L5 1V13M1.5 13H8.5',2:'M1 4V3L3 1H7L9 3V5.5L1 12V13H9',3:'M1 3L3 1H7L9 3V5L7 7H4M7 7L9 9V11L7 13H3L1 11',4:'M7 14V1L1 8.5V10H9.5',5:'M9 1H1.5V6H7L9 8V11L7 13H3L1 11',6:'M9 3L7 1H3L1 3.5V10.5L3 13H7L9 11V8.5L7 6.5H1',7:'M1 3V1H9V3L4.5 14',8:'M3 1H7L9 3V5L7 7H3L1 5V3ZM3 7L1 9V11L3 13H7L9 11V9L7 7',9:'M1 11L3 13H7L9 10.5V3.5L7 1H3L1 3V5.5L3 7.5H9'};
-    // arco: cuánto suben las letras del centro
-    const AN={I:9,1:11};
-    function rotulo(txt,cx,y,h,o={}){const k=h/14,esp=o.esp||13,w=[...txt].map(c=>(AN[c]||esp)*k),tot=w.reduce((a,b)=>a+b,0),arc=o.arco||0;let x=cx-tot/2,s='';[...txt].forEach((ch,i)=>{const c=x+w[i]/2,t=(c-cx)/(tot/2);x+=w[i];s+=`<path transform="translate(${(c-5*k).toFixed(1)} ${(y+arc*t*t).toFixed(1)}) rotate(${(Math.atan(4*arc*t/tot)*57.3).toFixed(1)} ${(5*k).toFixed(1)} ${(7*k).toFixed(1)}) scale(${k.toFixed(3)})" d="${LET[ch]||''}"/>`});return `<g fill="none" stroke="${o.c||'#f4f5f7'}" stroke-width="${o.g||2.6}" stroke-linejoin="miter">${s}</g>`}
-    function cuerpo(S,num,headSVG){
-     const sk='url(#pk)';
-     const L=(d,w,c)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-     const pierna=(m)=>`<g transform="${m?'translate(400 0) scale(-1 1)':''}">
-      <path d="M146 520C140 590 142 625 148 655C143 690 148 740 156 778H186C190 740 196 700 190 658C196 620 200 570 198 520Z" fill="${m?S.s:S.b}"/>
-      <path d="M176 520C182 590 180 625 182 655C186 700 180 745 176 778H186C190 740 196 700 190 658C196 620 200 570 198 520Z" fill="${m?S.d:S.s}" opacity=".6"/>
-      <path d="M154 640Q166 632 180 641M156 662Q167 670 180 661" stroke="${S.d}" stroke-width="2.5" fill="none" opacity=".5" stroke-linecap="round"/>
-      <path d="M152 738C153 756 155 770 156 782H187C189 768 190 752 190 738Z" fill="#f4f5f7"/><path d="M152 746H190" stroke="#14171f" stroke-width="4"/>
-      <path d="M154 776C150 792 128 802 122 818C120 827 124 832 132 832H188C193 832 195 828 194 820C193 804 191 790 188 776C178 784 164 784 154 776Z" fill="#1b1e26"/>
-      <path d="M122 820C120 830 124 836 133 836H188C194 836 196 830 194 820C170 827 146 826 122 820Z" fill="#f4f5f7"/>
-      <path d="M146 797L158 805M153 790L166 798M136 806L148 813" stroke="#f4f5f7" stroke-width="2.6" stroke-linecap="round"/><path d="M170 812C178 808 186 798 189 790" stroke="#ff6b1a" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
-     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 0 320 850" width="480" height="1275"><defs>
-     <linearGradient id="cam" x1="0" x2="1" y2=".2"><stop offset="0" stop-color="#232630"/><stop offset=".35" stop-color="#31353f"/><stop offset=".7" stop-color="#1c1f27"/><stop offset="1" stop-color="#101217"/></linearGradient>
-     <linearGradient id="pan" x1="0" x2="1" y2=".3"><stop offset="0" stop-color="#1b1d2a"/><stop offset=".4" stop-color="#262938"/><stop offset="1" stop-color="#0d0e15"/></linearGradient>
-     <radialGradient id="bal" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#ffa35a"/><stop offset=".5" stop-color="#e8711f"/><stop offset="1" stop-color="#8f3a08"/></radialGradient>
-     <filter id="d3" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3"/></filter></defs>
-     ${pierna(0)}${pierna(1)}
-     <path d="M124 428C118 480 116 540 120 590C146 600 176 598 197 590L200 500L203 590C224 598 254 600 280 590C284 540 282 480 276 428Z" fill="url(#pan)"/>
-     <path d="M197 590L200 486L203 590" fill="#07080c"/><path d="M128 440C122 490 122 545 125 590M272 440C278 490 278 545 275 590" stroke="#f4f5f7" stroke-width="3" fill="none" opacity=".9"/><path d="M150 460Q166 520 152 592M246 470Q232 530 250 592" stroke="#000" stroke-width="7" opacity=".3" fill="none" filter="url(#d3)"/>
-     <path d="M262 236C292 238 306 262 308 300C310 340 316 372 314 404C312 436 308 462 306 484L284 480C284 452 284 428 282 404C278 372 268 340 262 306Z" fill="${S.s}"/><path d="M296 252C306 290 304 340 312 400C310 436 308 462 306 484L298 482C300 440 302 410 298 380C292 340 296 300 286 256Z" fill="${S.d}" opacity=".5"/>
-     <path d="M283 474C279 490 279 508 285 520C289 528 300 530 305 522C311 511 310 494 307 478Z" fill="${S.s}"/><path d="M285 492C279 500 279 510 283 516M293 528C292 518 292 510 293 502M301 526C301 516 301 510 301 504" stroke="${S.d}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".75"/>
-     <path d="M167 180V214C163 228 150 232 128 238C108 244 98 262 94 290L130 320H270L306 290C302 262 292 244 272 238C250 232 237 228 233 214V180Z" fill="${S.b}"/>
-     <path d="M172 196Q200 246 228 196V216Q214 244 200 246Q186 244 172 216Z" fill="${S.d}" opacity=".55"/>
-     <path d="M150 231C142 234 136 236 130 238C136 276 132 306 118 330C120 372 122 406 120 440C170 452 230 452 280 440C278 406 280 372 282 330C268 306 264 276 270 238C264 236 258 234 250 231C240 258 220 276 200 282C180 276 160 258 150 231Z" fill="url(#cam)"/>
-     <path d="M150 231C160 258 180 276 200 282C220 276 240 258 250 231" fill="none" stroke="#08090c" stroke-width="5.5"/><path d="M130 238C136 276 132 306 118 330M270 238C264 276 268 306 282 330" stroke="#08090c" stroke-width="4" fill="none"/>
-     <path d="M140 340Q152 390 136 440M262 330Q250 390 266 440" stroke="#000" stroke-width="9" opacity=".35" fill="none" filter="url(#d3)"/><path d="M158 300Q168 370 156 438" stroke="#7a8090" stroke-width="7" opacity=".25" fill="none" filter="url(#d3)"/>
-     ${rotulo('CHAVALITROS',202,301,13.5,{arco:7,esp:12.2,g:3.1})}${num===''?'':rotulo(String(num),200,330,64,{esp:12.8,g:3.2})}
-     <circle cx="104" cy="420" r="49" fill="url(#bal)"/><g fill="none" stroke="#2a1205" stroke-width="3.2"><circle cx="104" cy="420" r="49"/><path d="M58 404Q104 424 151 406M92 373Q112 420 96 468M66 389Q92 418 72 456M132 380Q114 420 140 453"/></g>
-     <path d="M138 236C108 238 94 262 90 300C86 332 70 356 64 384C60 404 66 424 78 440L98 428C92 412 92 402 98 388C112 360 130 336 136 306Z" fill="${S.b}"/><path d="M134 300C128 336 110 360 97 388C92 402 92 412 98 428L91 432C84 414 84 402 90 386C102 356 122 334 128 290Z" fill="${S.s}" opacity=".8"/>
-     <path d="M74 430C76 444 86 458 100 464C108 467 118 468 122 463C125 458 119 454 112 452C120 452 127 450 126 444C125 439 116 440 108 438C112 434 104 426 96 424Z" fill="${S.b}"/><path d="M112 452C106 452 100 449 96 445M108 438C103 438 99 436 96 433" stroke="${S.d}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-     <svg x="92" y="-2" width="216" height="209" viewBox="10 2 220 213">${headSVG}</svg></svg>`}
-    return cuerpo;
-  })();
-  function jugadorEntero(p) {
-    const k = clavePersona(p), q = RETRATOS.P[k];
-    const cabeza = (q ? RETRATOS.head(k, true) : SILUETA).replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
-    const src = "data:image/svg+xml," + encodeURIComponent(CUERPO(RETRATOS.SKIN[q ? q.skin : "mid"], p.number ?? "", cabeza));
-    return `<img src="${src}" alt="" draggable="false">`;
-  }
   // Foto de la carta: el jugador real recortado con la camiseta; si no hay, el dibujo.
   function fotoCarta(p) {
     const f = (window.BS_FOTOS || {})[clavePersona(p)];
@@ -1569,6 +1520,7 @@
   function bandera(p) { const [n, src] = BANDERAS[NACION[clavePersona(p)] || "es"]; return `<img src="${src}" alt="${n}" draggable="false">`; }
 
   /* ---------- Carta ---------- */
+  const fondoCarta = (tier) => (window.BS_CARTAS || {})[tier] || "";
   function playerCard(p, rt, { big } = {}) {
     const tier = rt ? rt.tier : "bronze";
     const a = rt ? rt.attrs : null;
@@ -1577,21 +1529,22 @@
       <div class="fcard-wrap ${big ? "big" : ""}" data-pid="${esc(p.id)}">
         <div class="fcard tier-${tier} ${rt ? "" : "nodata"}">
           <div class="fc-in">
+            <img class="fc-fondo" src="${fondoCarta(tier)}" alt="" draggable="false">
             <div class="fc-shine"></div>
-            <div class="fc-pattern"></div>
             <div class="fc-left">
               <div class="fc-ovr">${rt ? rt.ovr : "--"}</div>
               <div class="fc-pos">${esc(posAbbr(p))}</div>
               <div class="fc-sep"></div>
               <div class="fc-flag">${bandera(p)}</div>
+              <div class="fc-sep"></div>
               <div class="fc-num">${p.number !== undefined && p.number !== null ? "#" + esc(p.number) : ""}</div>
             </div>
             <div class="fc-avatar">${fotoCarta(p)}</div>
-            <div class="fc-panel"></div>
             ${rt && rt.top ? `<div class="fc-crown" title="Mejor valoración del equipo">★</div>` : ""}
             <div class="fc-name">${esc(p.name.toUpperCase())}</div>
             <div class="fc-line"></div>
             <div class="fc-stats">${a ? ATTRS.map(t => cell(t.key)).join("") : `<div class="fc-nodata">Sin partidos</div>`}</div>
+            <div class="fc-line fin"></div>
           </div>
         </div>
       </div>`;
@@ -1664,69 +1617,224 @@
       </svg>`;
   }
 
-  /* ---------- Presentación del jugador ("caminante") ----------
-     La carta gira, se van viendo bandera, posición y valoración, el jugador
-     sale de entre el humo y la carta da la vuelta. Un toque salta al final. */
+  /* ---------- Presentación del jugador ----------
+     Pabellón a oscuras que se enciende, carta en blanco en lo alto de la
+     escalera, paneles laterales con bandera, posición y valoración, y la carta
+     que gira y se descubre entre fuego y confeti. Un toque salta al final. */
   const presentados = new Set((() => { try { return JSON.parse(localStorage.getItem("bs_presentados")) || []; } catch (e) { return []; } })());
+  const PABELLON = (() => {
+    const n = (v) => v.toFixed(1);
+    // Techo: celosía de triángulos en perspectiva, más pequeña cuanto más lejos
+    const filas = [[-40, 210], [70, 168], [162, 134], [238, 106], [300, 84], [350, 66]];
+    const pt = (r, i) => { const [y, s] = filas[r], x = (i + (r % 2) / 2) * s; return [600 + x, y + x * x * 0.00034]; };
+    let barras = "", nudos = "", focos = "";
+    filas.forEach(([, s], r) => {
+      const m = Math.ceil(720 / s), op = 1 - r * 0.13;
+      let d = "";
+      for (let i = -m; i <= m; i++) {
+        const [x, y] = pt(r, i), [x2, y2] = pt(r, i + 1);
+        d += `M${n(x)} ${n(y)}L${n(x2)} ${n(y2)}`;
+        if (r < filas.length - 1) [0, 1].forEach(k => { const [a, b] = pt(r + 1, i - 1 + k + (r % 2)); d += `M${n(x)} ${n(y)}L${n(a)} ${n(b)}`; });
+        nudos += `<circle cx="${n(x)}" cy="${n(y)}" r="${n(7 - r * 0.8)}" opacity="${n(op)}"/>`;
+        if ((r === 2 || r === 4) && i % 2 === 0) focos += `<circle cx="${n(x)}" cy="${n(y + 12)}" r="${r === 2 ? 62 : 38}" fill="url(#wkF)"/><circle cx="${n(x)}" cy="${n(y + 12)}" r="${r === 2 ? 8 : 5}" fill="#fff"/>`;
+      }
+      const w = 13 - r * 1.7;
+      barras += `<g opacity="${n(op)}" fill="none"><path d="${d}" stroke="#05060a" stroke-width="${n(w + 4)}"/><path d="${d}" stroke="currentColor" stroke-opacity=".5" stroke-width="${n(w)}"/><path d="${d}" stroke="#fff" stroke-opacity=".5" stroke-width="${n(w * 0.22)}"/></g>`;
+    });
+    const techo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMin slice"><defs><radialGradient id="wkF"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>${barras}<g fill="#fff" fill-opacity=".75">${nudos}</g>${focos}</svg>`;
+    // Grada: puntos de luz del público
+    let s = 7, grada = "";
+    const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 260; i++) grada += `<circle cx="${n(az() * 1200)}" cy="${n(az() * 200)}" r="${n(1 + az() * 2.6)}" fill="${az() > 0.6 ? "#fff" : "currentColor"}" opacity="${n(0.15 + az() * 0.5)}"/>`;
+    grada = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 200" preserveAspectRatio="xMidYMid slice">${grada}</svg>`;
+    // Suelo: parqué en fuga, tarima y escalera con pasamanos
+    let tablas = "", peld = "";
+    for (let i = -16; i <= 16; i++) tablas += `M${600 + i * 26} 40L${600 + i * 150} 500`;
+    [62, 96, 146, 216, 312, 440].forEach(y => { tablas += `M0 ${y}H1200`; });
+    const N = 9, yy = (k) => 52 + 448 * Math.pow(k / N, 1.35), xx = (k) => 118 + 150 * Math.pow(k / N, 1.2);
+    for (let k = 0; k < N; k++) {
+      const y = yy(k), y2 = yy(k + 1), a = xx(k), b = xx(k + 1), h = y + (y2 - y) * 0.52;
+      peld += `<path d="M${n(600 - a)} ${n(y)}H${n(600 + a)}L${n(600 + b)} ${n(h)}H${n(600 - b)}Z" fill="url(#wkH)"/><path d="M${n(600 - b)} ${n(h)}H${n(600 + b)}V${n(y2)}H${n(600 - b)}Z" fill="url(#wkC)"/><path d="M${n(600 - b)} ${n(h)}H${n(600 + b)}" stroke="#fff" stroke-opacity=".85" stroke-width="${n(1.5 + k * 0.25)}"/>`;
+    }
+    const riel = (m) => `<g transform="${m ? "translate(1200 0) scale(-1 1)" : ""}"><path d="M${n(600 - xx(0))} 52L${n(600 - xx(N))} 500H${n(600 - xx(N) - 46)}L${n(600 - xx(0) - 16)} 52Z" fill="url(#wkR)"/><path d="M${n(600 - xx(0) - 8)} 24L${n(600 - xx(N) - 30)} 430" stroke="url(#wkR)" stroke-width="9" stroke-linecap="round"/><path d="M${n(600 - xx(0) - 8)} 22L${n(600 - xx(N) - 30)} 427" stroke="#fff" stroke-opacity=".8" stroke-width="2"/><path d="${[0, 0.2, 0.42, 0.68, 0.98].map(t => `M${n(600 - xx(0) - 8 - t * (xx(N) - xx(0) + 22))} ${n(24 + t * 406)}v${n(30 + t * 62)}`).join("")}" stroke="url(#wkR)" stroke-width="6"/></g>`;
+    const suelo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMin slice"><defs>
+      <linearGradient id="wkP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".75"/><stop offset=".35" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="#07080d"/></linearGradient>
+      <linearGradient id="wkH"><stop offset="0" stop-color="#12141d"/><stop offset=".5" stop-color="currentColor"/><stop offset="1" stop-color="#12141d"/></linearGradient>
+      <linearGradient id="wkC"><stop offset="0" stop-color="#07080d"/><stop offset=".5" stop-color="#2b2f3f"/><stop offset="1" stop-color="#07080d"/></linearGradient>
+      <linearGradient id="wkR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#e0a82e"/><stop offset="1" stop-color="#7a4d0c"/></linearGradient>
+      <radialGradient id="wkT"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".25"/></radialGradient></defs>
+      <rect y="34" width="1200" height="466" fill="#090a10"/><rect y="34" width="1200" height="466" fill="url(#wkP)"/>
+      <path d="${tablas}" stroke="#fff" stroke-opacity=".13" stroke-width="1.6" fill="none"/>
+      ${peld}${riel(0)}${riel(1)}
+      <ellipse cx="600" cy="48" rx="168" ry="24" fill="#07080d"/><ellipse cx="600" cy="40" rx="164" ry="22" fill="url(#wkR)"/><ellipse cx="600" cy="37" rx="154" ry="18" fill="url(#wkT)"/></svg>`;
+    return { techo, grada, suelo };
+  })();
+
+  // El pabellón se pinta una vez en un lienzo: así moverlo todo encima no cuesta nada
+  async function pintarPabellon(ov) {
+    const c = ov.querySelector(".wk-fondo"), W = ov.clientWidth, H = ov.clientHeight, k = Math.min(window.devicePixelRatio || 1, 1.5);
+    const color = getComputedStyle(ov).getPropertyValue("--glow").trim();
+    const capas = [[PABELLON.grada, 0.44, 0.22], [PABELLON.techo, 0, 0.47], [PABELLON.suelo, 0.64, 0.36]];
+    const ims = await Promise.all(capas.map(async ([svg, , h]) => {
+      const im = new Image();
+      im.src = "data:image/svg+xml," + encodeURIComponent(svg.replace(/currentColor/g, color).replace("<svg ", `<svg width="${Math.round(W * k)}" height="${Math.round(H * h * k)}" `));
+      await im.decode();
+      return im;
+    }));
+    c.width = W * k; c.height = H * k;
+    // willReadFrequently: se pinta en el momento, sin dejarle el trabajo a medias a la gráfica
+    const g = c.getContext("2d", { willReadFrequently: true });
+    ims.forEach((im, i) => g.drawImage(im, 0, Math.round(H * capas[i][1] * k)));
+  }
+
+  // Fuego, bengalas y confeti en dos lienzos: uno detrás de la carta y otro delante
+  function efectosPabellon(ov) {
+    const at = ov.querySelector(".wk-fx"), de = ov.querySelector(".wk-fx2");
+    const g = at.getContext("2d"), g2 = de.getContext("2d");
+    const k = Math.min(window.devicePixelRatio || 1, 1.5);
+    let W, H, id = 0, antes = 0, delante = false, detras = false;
+    const medir = () => { W = ov.clientWidth; H = ov.clientHeight; [at, de].forEach(c => { c.width = W * k; c.height = H * k; }); };
+    medir();
+    window.addEventListener("resize", medir);
+    const bola = (a, b) => {
+      const c = document.createElement("canvas"); c.width = c.height = 64;
+      const x = c.getContext("2d"), d = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      d.addColorStop(0, a); d.addColorStop(0.45, b); d.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = d; x.fillRect(0, 0, 64, 64); return c;
+    };
+    const FUEGO = [bola("rgba(255,255,225,.95)", "rgba(255,214,90,.5)"), bola("rgba(255,205,80,.85)", "rgba(255,120,20,.42)"), bola("rgba(255,110,20,.6)", "rgba(190,30,5,.26)")];
+    const COL = ["#ff6b1a", "#ffcf5c", "#ffffff", getComputedStyle(ov).getPropertyValue("--glow").trim() || "#ffc33d"];
+    let fuego = [], chispa = [], papel = [], llama = 0, bengala = 0;
+    const az = (a, b) => a + Math.random() * (b - a);
+    const paso = (t) => {
+      id = requestAnimationFrame(paso);
+      const dt = Math.min(0.04, (t - (antes || t)) / 1000); antes = t;
+      const cx = W / 2, y0 = H * 0.735;
+      if (llama > 0) {
+        llama -= dt;
+        [-1, 1].forEach(l => [Math.min(W * 0.43, 470), Math.min(W * 0.3, 330)].forEach((dx, i) => {
+          for (let q = 0; q < dt * 75; q++) fuego.push({ x: cx + l * dx + az(-5, 5), y: y0 + i * 14, vx: az(-16, 16), vy: -az(0.5, 1) * H * (i ? 0.8 : 1), v: 0, m: az(0.38, 0.72), r: az(0.022, 0.04) * Math.min(H, 900) });
+        }));
+      }
+      if (bengala > 0) {
+        bengala -= dt;
+        [-1, 1].forEach(l => { for (let q = 0; q < dt * 110; q++) { const a = az(-0.3, 0.3); chispa.push({ x: cx + l * Math.min(W * 0.36, 400), y: y0, vx: Math.sin(a) * H * 0.34, vy: -Math.cos(a) * az(0.45, 0.85) * H, v: 0, m: az(0.6, 1.2) }); } });
+      }
+      // Sin partículas no se pinta nada
+      const hay = fuego.length + chispa.length > 0;
+      if (hay || detras) { g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.globalCompositeOperation = "lighter"; }
+      detras = hay;
+      fuego = fuego.filter(p => (p.v += dt) < p.m);
+      fuego.forEach(p => { const u = p.v / p.m; p.x += p.vx * dt; p.y += p.vy * dt; p.vy *= 1 - 1.5 * dt; const r = p.r * (0.22 + 1.9 * u) * (u > 0.75 ? (1 - u) * 4 : 1); g.globalAlpha = (1 - u * 0.5) * Math.min(1, 0.35 + u * 3); g.drawImage(FUEGO[u < 0.2 ? 0 : u < 0.52 ? 1 : 2], p.x - r, p.y - r * 1.5, r * 2, r * 3); });
+      chispa = chispa.filter(p => (p.v += dt) < p.m);
+      g.lineWidth = 1.7; g.lineCap = "round";
+      [["#fff6d0", 0, 0.4], ["#ffc04a", 0.4, 0.75], ["#ff6b1a", 0.75, 1]].forEach(([c, a, b]) => {
+        g.strokeStyle = c; g.globalAlpha = 1.15 - b * 0.6; g.beginPath();
+        chispa.forEach(p => { const u = p.v / p.m; if (u < a || u >= b) return; g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 0.022, p.y - p.vy * 0.022); });
+        g.stroke();
+      });
+      chispa.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += H * 0.85 * dt; });
+      if (papel.length || delante) {
+        delante = papel.length > 0;
+        g2.setTransform(k, 0, 0, k, 0, 0); g2.clearRect(0, 0, W, H);
+        papel = papel.filter(p => (p.v += dt) < p.m && p.y < H + 20);
+        papel.forEach(p => {
+          p.vx *= 1 - 1.6 * dt; p.vy += (H * 0.16 - p.vy) * 1.5 * dt; p.x += (p.vx + Math.sin(p.v * 3 + p.f) * 26) * dt; p.y += p.vy * dt;
+          const a = p.f + p.v * p.w, s = Math.cos(a * 1.7);
+          g2.globalAlpha = Math.min(1, (p.m - p.v) * 2); g2.fillStyle = p.c;
+          g2.setTransform(Math.cos(a) * k, Math.sin(a) * k, -Math.sin(a) * s * k, Math.cos(a) * s * k, p.x * k, p.y * k);
+          g2.fillRect(-p.t / 2, -p.t * 0.3, p.t, p.t * 0.6);
+        });
+      }
+    };
+    id = requestAnimationFrame(paso);
+    return {
+      fuego: (s) => { llama = s; }, bengalas: (s) => { bengala = s; },
+      confeti: (n) => { for (let i = 0; i < n; i++) { const a = az(0, Math.PI * 2), f = az(0.15, 1.1) * H; papel.push({ x: W / 2, y: H * 0.42, vx: Math.cos(a) * f * 0.75, vy: Math.sin(a) * f - H * 0.3, v: 0, m: az(2.4, 4.6), f: az(0, 6), w: az(-5, 5), t: az(6, 12), c: COL[i % 4] }); } },
+      parar: () => { cancelAnimationFrame(id); window.removeEventListener("resize", medir); }
+    };
+  }
+
   let cerrarPresentacion = () => {};
   function presentarJugador(p, rt, { verFicha } = {}) {
     cerrarPresentacion();
-    const tier = rt ? rt.tier : "bronze";
+    const tier = rt ? rt.tier : "bronze", FIN = 6;
+    const panel = (l) => `
+      <div class="wk-panel ${l}"><div class="wk-pantalla">
+        <div class="wk-dato d2">${bandera(p)}</div>
+        <div class="wk-dato d3"><b>${esc(posAbbr(p))}</b></div>
+        <div class="wk-dato d4"><b>${rt ? rt.ovr : "--"}</b></div>
+      </div></div>`;
     const ov = el(`
       <div class="wk tier-${tier}" role="dialog" aria-label="${esc(p.name)}">
-        <div class="wk-beams">${Array.from({ length: 7 }, (_, i) => `<i style="--a:${-54 + i * 18}deg;--k:${i}"></i>`).join("")}</div>
-        <div class="wk-floor"></div>
-        <div class="wk-clues">
-          <div class="wk-flag">${bandera(p)}</div>
-          <div class="wk-pos">${esc(p.position || "Jugador")}</div>
-          <div class="wk-ovr">${rt ? rt.ovr : "--"}</div>
+        <div class="wk-sala">
+          <canvas class="wk-fondo"></canvas>
+          <div class="wk-beams">${[-38, -20, 20, 38].map((a, i) => `<i style="--a:${a}deg;--k:${i};--x:${[18, 38, 62, 82][i]}%"></i>`).join("")}</div>
+          <div class="wk-led"><span>${"CHAVALITROS ★ ".repeat(12)}</span></div>
         </div>
-        <div class="wk-player"><div class="wk-step">${jugadorEntero(p)}</div></div>
-        <div class="wk-smoke"><i></i><i></i><i></i><i></i></div>
+        <div class="wk-noche"></div>
+        <div class="wk-halo"></div>
+        <canvas class="wk-fx"></canvas>
+        ${panel("izq")}${panel("der")}
         <div class="wk-cardbox"><div class="wk-card">
           <div class="wk-front">${playerCard(p, rt, { big: true })}</div>
-          <div class="wk-back"><div class="wk-back-in"><img src="logo-chavalitros-trim.png" alt=""></div></div>
+          <div class="wk-back"><img src="${fondoCarta(tier)}" alt="" draggable="false"></div>
         </div></div>
+        <div class="wk-smoke"><i></i><i></i><i></i><i></i></div>
+        <canvas class="wk-fx2"></canvas>
         <div class="wk-flash"></div>
-        <div class="wk-sparks"></div>
         <div class="wk-actions">
           ${verFicha ? `<button type="button" class="btn btn-primary" data-ficha>Ver sus estadísticas</button>` : ""}
           <button type="button" class="btn btn-ghost" data-cerrar>Cerrar</button>
         </div>
       </div>`);
     const timers = [];
+    let fx = null, fase = 0;
+    const repintar = () => pintarPabellon(ov).catch(() => {});
     const onKey = (e) => { if (e.key === "Escape") cerrarPresentacion(); };
     cerrarPresentacion = () => {
       timers.forEach(clearTimeout);
+      if (fx) fx.parar();
+      window.removeEventListener("resize", repintar);
       document.removeEventListener("keydown", onKey);
       document.body.classList.remove("wk-open");
       ov.remove();
       cerrarPresentacion = () => {};
     };
-    const chispas = () => {
-      const host = ov.querySelector(".wk-sparks");
-      const cols = ["#ff7a1a", "#ffcf5c", "#fff", "#ff4d2e"];
-      for (let i = 0; i < 46; i++) {
-        const s = document.createElement("i"), ang = Math.random() * Math.PI * 2, d = 130 + Math.random() * 260;
-        s.style.cssText = `background:${cols[i % 4]};--dx:${(Math.cos(ang) * d).toFixed(0)}px;--dy:${(Math.sin(ang) * d).toFixed(0)}px;animation-delay:${(Math.random() * 0.15).toFixed(2)}s`;
-        host.appendChild(s);
-      }
+    const pasar = (n) => {
+      fase = n; ov.dataset.fase = n;
+      if (fx && n === 2) fx.bengalas(1.9);
+      if (fx && n === 4) fx.fuego(0.9);
+      if (fx && n === 5) timers.push(setTimeout(() => { fx.fuego(1.7); fx.bengalas(3.2); fx.confeti(150); }, 820));
+      if (n === FIN) initCardTilt(ov);
     };
-    let fase = 0;
-    const pasar = (n) => { fase = n; ov.dataset.fase = n; if (n === 4) chispas(); if (n === 5) initCardTilt(ov); };
-    const saltar = () => { timers.forEach(clearTimeout); ov.classList.add("directo"); pasar(5); };
+    const saltar = () => {
+      timers.forEach(clearTimeout);
+      ov.classList.add("directo");
+      if (fx) { fx.fuego(0.8); fx.bengalas(1.6); if (fase < 5) fx.confeti(110); }
+      pasar(FIN);
+    };
     ov.addEventListener("click", (e) => {
-      if (fase < 5) { saltar(); return; }
+      if (fase < FIN) { saltar(); return; }
       if (e.target.closest("[data-ficha]")) { cerrarPresentacion(); verFicha(); return; }
       if (e.target.closest("[data-cerrar]") || !e.target.closest(".fcard-wrap")) cerrarPresentacion();
     });
     document.addEventListener("keydown", onKey);
     document.body.classList.add("wk-open");
     document.body.appendChild(ov);
+    const pintado = repintar();
+    window.addEventListener("resize", repintar);
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { saltar(); return; }
-    // 1 gira la carta · 2 pistas · 3 sale el jugador · 4 la carta da la vuelta · 5 fin
-    pasar(1);
-    [[2, 1000], [3, 2900], [4, 5000], [5, 6200]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
+    fx = efectosPabellon(ov);
+    // 1 se encienden las luces · 2 bandera · 3 posición · 4 valoración · 5 la carta se descubre · 6 fin
+    // Antes de empezar se deja pintado el pabellón, para que no dé tirones al arrancar.
+    const arrancar = () => {
+      if (fase || !ov.isConnected) return;
+      pasar(1);
+      [[2, 1000], [3, 2100], [4, 3100], [5, 4200], [6, 5900]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
+    };
+    timers.push(setTimeout(arrancar, 900));
+    pintado.then(() => requestAnimationFrame(() => requestAnimationFrame(arrancar)));
   }
 
   /* ---------- Vista: Plantilla en cartas ---------- */
