@@ -296,18 +296,16 @@
     });
   }
 
+  // Botón de arriba a la derecha: lleva a Ajustes. En naranja si este
+  // dispositivo puede editar.
   function renderAdminBadge() {
     const btn = document.getElementById("admin-toggle");
     if (!btn) return;
-    if (!isAdminConfigured()) { btn.style.display = "none"; return; }
-    btn.style.display = "flex";
-    if (isUnlocked()) {
-      btn.classList.add("unlocked");
-      btn.innerHTML = `<svg viewBox="0 0 24 24">${ICONS.unlock}</svg><span>Admin</span>`;
-    } else {
-      btn.classList.remove("unlocked");
-      btn.innerHTML = `<svg viewBox="0 0 24 24">${ICONS.lock}</svg><span>Solo lectura</span>`;
-    }
+    const admin = isAdminConfigured() && isUnlocked();
+    btn.style.display = parseHash().startsWith("/settings") ? "none" : "flex";
+    btn.classList.toggle("unlocked", admin);
+    btn.setAttribute("aria-label", "Ajustes" + (admin ? ", modo administrador" : ""));
+    btn.innerHTML = `<svg viewBox="0 0 24 24">${admin ? ICONS.unlock : ICONS.settings}</svg><span>Ajustes</span>`;
   }
 
   /* ---------------------------------------------------------
@@ -585,7 +583,7 @@
       c.style.setProperty("--i", Math.min(i++, 9));
       c.classList.add("rise");
     });
-    view.querySelectorAll(".stat-tile .v, .hero-wl span, .pod-val").forEach(n => {
+    view.querySelectorAll(".stat-tile .v, .hero-wl span, .pod-val, .ps-top b, .pb-wl b").forEach(n => {
       const t = n.textContent.trim();
       if (/[:\/%]/.test(t)) return;
       const m = /^([+\-−]?)(\d+(?:\.\d+)?)(.*)$/.exec(t);
@@ -610,7 +608,8 @@
     else if (path.startsWith("/calendario")) tab = "calendario";
     else if (path.startsWith("/liga") || path.startsWith("/equipo") || path.startsWith("/calendario")) tab = "liga";
     else if (path.startsWith("/roster") || path.startsWith("/player")) tab = "roster";
-    else if (path.startsWith("/settings")) tab = "settings";
+    else if (path.startsWith("/settings")) tab = "";
+    else if (path.startsWith("/bote")) tab = "bote";
     document.querySelectorAll("#tabbar a").forEach(a => {
       a.classList.toggle("active", a.dataset.tab === tab);
     });
@@ -757,7 +756,7 @@
   }
 
   route("/", (view) => {
-    const games = [...DB.games].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const games = [...DB.games].sort((a, b) => porFecha(b, a));
     const live = games.filter(g => g.status === "live");
     const finished = games.filter(g => g.status === "final");
     const decided = finished.filter(g => g.oppScore !== null && g.oppScore !== undefined);
@@ -974,19 +973,29 @@
     // 1º en un color, 2º y 3º en otro, y los dos últimos en otro.
     const posClass = (e) => nEq < 6 ? "" : e.puesto === 1 ? "pos-1" : (e.puesto === 2 || e.puesto === 3) ? "pos-top" : e.puesto > nEq - 2 ? "pos-bottom" : "";
     const mio = (c.equipo || "").toUpperCase();
+    // Últimos cinco resultados de cada equipo, del más antiguo al más reciente
+    const racha = (nombre) => {
+      const n = nombre.toUpperCase();
+      return (c.partidosGrupo || [])
+        .filter(p => p.jugado && typeof p.puntosLocal === "number" && typeof p.puntosVisitante === "number" && [p.local, p.visitante].some(x => (x || "").toUpperCase() === n))
+        .sort((x, y) => (x.fecha || "").localeCompare(y.fecha || "")).slice(-5)
+        .map(p => { const d = (p.local.toUpperCase() === n ? 1 : -1) * (p.puntosLocal - p.puntosVisitante); return d > 0 ? "V" : d < 0 ? "D" : "E"; });
+    };
+    const pintaRacha = (nombre) => { const l = racha(nombre); return l.length ? `<span class="racha" role="img" aria-label="Últimos partidos: ${l.map(x => x === "V" ? "victoria" : x === "D" ? "derrota" : "empate").join(", ")}">${l.map(x => `<em class="${x}">${x}</em>`).join("")}</span>` : ""; };
     const wrap = el(`
       <div class="clasif"><table class="standings">
-        <thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th class="ancha">PF</th><th class="ancha">PC</th><th>Dif</th><th>Pts</th></tr></thead>
+        <thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>PF</th><th>PC</th><th>Dif</th><th>Pts</th></tr></thead>
         <tbody>${c.clasificacion.map(e => `
           <tr class="${[e.nombre.toUpperCase() === mio ? "mine" : "", posClass(e)].join(" ").trim()}">
-            <td><i>${e.puesto ?? ""}</i></td><td>${esc(e.nombre)}</td><td>${e.pj}</td><td>${e.pg}</td><td>${e.pp}</td>
-            <td class="ancha">${e.pf}</td><td class="ancha">${e.pc}</td><td>${fmtSigned(e.pf - e.pc)}</td><td>${e.puntos}</td>
+            <td><i>${e.puesto ?? ""}</i></td><td><span class="eq">${esc(e.nombre)}</span>${pintaRacha(e.nombre)}</td><td>${e.pj}</td><td>${e.pg}</td><td>${e.pp}</td>
+            <td>${e.pf}</td><td>${e.pc}</td><td>${fmtSigned(e.pf - e.pc)}</td><td>${e.puntos}</td>
           </tr>`).join("")}
         </tbody></table></div>`);
     wrap.querySelectorAll("tbody tr").forEach((tr, i) => {
       tr.addEventListener("click", () => irAEquipo(c.clasificacion[i].nombre, container));
     });
     cuerpo.appendChild(wrap);
+    cuerpo.appendChild(el(`<p class="hint" style="margin-top:12px">Debajo de cada equipo, sus últimos 5 partidos. El más reciente, a la derecha.</p>`));
   }
 
   function ligaCalendario(cuerpo, partidos, container) {
@@ -1936,6 +1945,10 @@
       <div class="mk-row ${!live && hay && them >= us ? "gana" : ""}"><span>${esc(g.opponent || "Rival")}</span><b>${hay ? them : "–"}</b></div>`;
   }
 
+  // Los partidos van por la fecha en que se jugaron, no por cuándo se apuntaron
+  const cuandoJugado = (g) => (g.date ? new Date(g.date).getTime() : 0) || g.createdAt || 0;
+  const porFecha = (a, b) => cuandoJugado(a) - cuandoJugado(b) || (a.createdAt || 0) - (b.createdAt || 0);
+
   function gameCard(g) {
     const us = teamScore(g);
     const hasRivalScore = g.oppScore !== null && g.oppScore !== undefined;
@@ -1945,6 +1958,15 @@
     const isLive = g.status === "live";
     const isWin = !isLive && hasRivalScore && us > them;
     const isLose = !isLive && hasRivalScore && us < them;
+    if (!isLive && hasRivalScore) {
+      const larga = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+      return el(`
+        <a class="partido ${isWin ? "w" : isLose ? "l" : ""}" href="#/game/${g.id}">
+          <span class="pt-res" aria-label="${isWin ? "Victoria" : isLose ? "Derrota" : "Empate"}">${isWin ? "V" : isLose ? "D" : "E"}</span>
+          <span class="pt-t"><b>${esc(g.opponent || "Rival")}</b><small>${larga}</small></span>
+          <span class="pt-m"><b>${us}</b><i>-</i><span>${them}</span></span>
+        </a>`);
+    }
     const card = el(`
       <a class="game-card ${isLive ? "is-live" : isWin ? "is-win" : isLose ? "is-lose" : ""}" href="#/game/${g.id}">
         ${marcador(g, dateStr)}
@@ -2663,39 +2685,15 @@
     const pmStats = seasonPMStats(player.id);
     const minAvg = seasonMinAvg(player.id);
 
-    view.appendChild(el(`<div class="section-title">Promedios de temporada (${gp} PJ)</div>`));
-    view.appendChild(el(`
-      <div class="stat-tiles">
-        ${statTile(fmtAvg(avg(s.pts, gp)), "PTS")}
-        ${statTile(fmtAvg(avg(s.reb, gp)), "REB")}
-        ${statTile(fmtAvg(avg(s.ast, gp)), "AST")}
-        ${statTile(fmtAvg(avg(s.stl, gp)), "ROB")}
-        ${statTile(fmtAvg(avg(s.blk, gp)), "TAP")}
-        ${statTile(fmtAvg(avg(s.tov, gp)), "PÉRD")}
-        ${statTile(fmtMinSec(minAvg === null ? null : Math.round(minAvg)), "MIN")}
-        ${statTile(pmStats.avg === null ? "—" : fmtSigned(Math.round(pmStats.avg * 10) / 10), "+/-")}
-        ${statTile(fmtAvg(avg(valoracion(s), gp)), "VAL")}
-      </div>
-    `));
-
-    view.appendChild(el(`<div class="section-title">Totales acumulados</div>`));
-    const totalsCard = el(`<div class="card">
-      <div class="stat-tiles">
-        ${statTile(s.pts, "PTS TOT.")}
-        ${statTile(s.reb, "REB")}
-        ${statTile(s.ast, "AST")}
-        ${statTile(s.foul, "FALTAS")}
-        ${statTile(s.fouled, "F. RECIB.")}
-        ${statTile(fmtSigned(pmStats.total), "+/- TOT.")}
-      </div>
-      <div class="pct-line" style="margin-top:14px">
-        <span>TC <b>${pctStr(s.fgm, s.fga)}</b> <small>${s.fgm}/${s.fga}</small></span>
-        <span>T2 <b>${pctStr(s.p2m, s.p2a)}</b> <small>${s.p2m}/${s.p2a}</small></span>
-        <span>T3 <b>${pctStr(s.p3m, s.p3a)}</b> <small>${s.p3m}/${s.p3a}</small></span>
-        <span>TL <b>${pctStr(s.ftm, s.fta)}</b> <small>${s.ftm}/${s.fta}</small></span>
-      </div>
-    </div>`);
-    view.appendChild(totalsCard);
+    view.appendChild(el(`<div class="section-title">Temporada</div>`));
+    const pj = `${gp} partido${gp === 1 ? "" : "s"}`;
+    view.appendChild(panelStats([
+      [fmtAvg(avg(s.pts, gp)), "Puntos", `${s.pts} en ${pj}`],
+      [fmtAvg(avg(valoracion(s), gp)), "Valoración", "por partido"],
+      [fmtMinSec(minAvg === null ? null : Math.round(minAvg)), "Minutos", "por partido"],
+    ], [...filasStats(s, gp), ["Más/menos", pmStats.avg === null ? "—" : fmtSigned(Math.round(pmStats.avg * 10) / 10), fmtSigned(pmStats.total)]]));
+    view.appendChild(el(`<div class="section-title">Tiro</div>`));
+    view.appendChild(panelTiro(s));
 
     // Points per game trend (last games)
     const perGame = pointsPerGameSeries(player.id);
@@ -2707,6 +2705,25 @@
     view.querySelector("#edit-player-btn").addEventListener("click", () => requireAdmin(() => openPlayerForm(player)));
   }
 
+  // Panel de estadísticas: tres cifras grandes y, debajo, una lista con la
+  // media por partido y el total de cada cosa.
+  function filasStats(s, n) {
+    return [["Rebotes", "reb"], ["Asistencias", "ast"], ["Robos", "stl"], ["Tapones", "blk"], ["Pérdidas", "tov"], ["Faltas cometidas", "foul"], ["Faltas recibidas", "fouled"]]
+      .map(([t, k]) => [t, fmtAvg(avg(s[k], n)), s[k]]);
+  }
+  function panelStats(grandes, filas) {
+    return el(`
+      <div class="card panel-st">
+        <div class="ps-top">${grandes.map(([v, k, sub]) => `<div><b>${v}</b><span>${k}</span><small>${sub}</small></div>`).join("")}</div>
+        <table class="ps-tabla"><thead><tr><th></th><th>Por partido</th><th>Total</th></tr></thead>
+        <tbody>${filas.map(([t, m, tot]) => `<tr><th scope="row">${t}</th><td>${m}</td><td>${tot}</td></tr>`).join("")}</tbody></table>
+      </div>`);
+  }
+  function panelTiro(s) {
+    return el(`<div class="card panel-tiro">${[["Tiros de campo", s.fgm, s.fga], ["De dos", s.p2m, s.p2a], ["Triples", s.p3m, s.p3a], ["Tiros libres", s.ftm, s.fta]].map(([t, m, n]) => `
+      <div class="pt-fila"><span>${t}</span><small>${m} de ${n}</small><b>${pctStr(m, n)}</b><div class="pt-bar"><i style="width:${pct(m, n) || 0}%"></i></div></div>`).join("")}</div>`);
+  }
+
   function statTile(value, label) {
     return `<div class="stat-tile"><div class="v tabular">${value}</div><div class="k">${esc(label)}</div></div>`;
   }
@@ -2714,7 +2731,7 @@
   function pointsPerGameSeries(playerId) {
     const games = DB.games
       .filter(g => g.events.some(e => e.playerId === playerId))
-      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      .sort(porFecha);
     return games.map((g, i) => ({
       label: "P" + (i + 1),
       opponent: g.opponent,
@@ -2797,7 +2814,6 @@
   // horizontal de la tabla completa se perdía (volvía a la izquierda) cada
   // vez que algo en la página disparaba un re-render, p.ej. al cambiar de
   // pestaña en el ranking de arriba.
-  let seasonTableScrollLeft = 0;
 
   route("/season", (view) => {
     view.appendChild(el(`
@@ -2884,41 +2900,27 @@
     const ganados = conRival.filter(g => teamScore(g) > g.oppScore).length;
     const perdidos = conRival.filter(g => teamScore(g) < g.oppScore).length;
 
+    const dif = nR ? (pf - pc) / nR : 0;
     view.appendChild(el(`<div class="section-title">Balance</div>`));
     view.appendChild(el(`
-      <div class="stat-tiles">
-        ${statTile(n, "PJ")}
-        ${statTile(nR ? `${ganados}-${perdidos}` : "—", "V - D")}
-        ${statTile(nR ? fmtAvg(pf / nR) : "—", "PUNTOS A FAVOR")}
-        ${statTile(nR ? fmtAvg(pc / nR) : "—", "PUNTOS EN CONTRA")}
-        ${statTile(nR ? fmtSigned(Math.round(((pf - pc) / nR) * 10) / 10) : "—", "+/- MEDIO")}
-        ${statTile(nR ? fmtSigned(pf - pc) : "—", "+/- TOTAL")}
-      </div>`));
-
-    view.appendChild(el(`<div class="section-title">Promedios por partido</div>`));
-    view.appendChild(el(`
-      <div class="stat-tiles">
-        ${statTile(fmtAvg(avg(ts.pts, n)), "PTS")}
-        ${statTile(fmtAvg(avg(ts.reb, n)), "REB")}
-        ${statTile(fmtAvg(avg(ts.ast, n)), "AST")}
-        ${statTile(fmtAvg(avg(ts.stl, n)), "ROB")}
-        ${statTile(fmtAvg(avg(ts.blk, n)), "TAP")}
-        ${statTile(fmtAvg(avg(ts.tov, n)), "PÉRD")}
-        ${statTile(fmtAvg(avg(ts.foul, n)), "FALTAS")}
-        ${statTile(fmtAvg(avg(ts.fouled, n)), "F. RECIB.")}
-        ${statTile(fmtAvg(avg(valoracion(ts), n)), "VAL")}
-      </div>`));
-
-    view.appendChild(el(`<div class="section-title">Tiro del equipo</div>`));
-    view.appendChild(el(`
-      <div class="card">
-        <div class="pct-line" style="margin-top:0">
-          <span>TC <b>${pctStr(ts.fgm, ts.fga)}</b> <small>${ts.fgm}/${ts.fga}</small></span>
-          <span>T2 <b>${pctStr(ts.p2m, ts.p2a)}</b> <small>${ts.p2m}/${ts.p2a}</small></span>
-          <span>T3 <b>${pctStr(ts.p3m, ts.p3a)}</b> <small>${ts.p3m}/${ts.p3a}</small></span>
-          <span>TL <b>${pctStr(ts.ftm, ts.fta)}</b> <small>${ts.ftm}/${ts.fta}</small></span>
+      <div class="card panel-bal">
+        <div class="pb-wl"><div><b class="w">${nR ? ganados : "—"}</b><span>ganados</span></div><div><b class="l">${nR ? perdidos : "—"}</b><span>perdidos</span></div></div>
+        ${nR ? `<div class="pb-pts">
+          <div class="pb-fila"><span>Anotamos</span><div class="pt-bar"><i style="width:${Math.round(pf / Math.max(pf, pc, 1) * 100)}%"></i></div><b>${fmtAvg(pf / nR)}</b></div>
+          <div class="pb-fila contra"><span>Recibimos</span><div class="pt-bar"><i style="width:${Math.round(pc / Math.max(pf, pc, 1) * 100)}%"></i></div><b>${fmtAvg(pc / nR)}</b></div>
         </div>
+        <p class="pb-dif">${dif >= 0 ? "Ganamos" : "Perdemos"} de <b>${fmtAvg(Math.abs(dif))}</b> puntos de media. En toda la temporada, <b>${fmtSigned(pf - pc)}</b>.</p>` : ""}
       </div>`));
+
+    view.appendChild(el(`<div class="section-title">Juego</div>`));
+    view.appendChild(panelStats([
+      [fmtAvg(avg(ts.pts, n)), "Puntos", `${ts.pts} en total`],
+      [fmtAvg(avg(ts.reb, n)), "Rebotes", `${ts.reb} en total`],
+      [fmtAvg(avg(valoracion(ts), n)), "Valoración", "por partido"],
+    ], filasStats(ts, n).slice(1)));
+
+    view.appendChild(el(`<div class="section-title">Tiro</div>`));
+    view.appendChild(panelTiro(ts));
   }
 
   // Ranking: podio con los tres primeros y lista con el resto. Quien no llega
@@ -2987,55 +2989,270 @@
   }
 
 
+  // Jugadores: la tabla va partida en tres para que quepa sin arrastrar.
+  // En naranja, el mejor de cada columna entre quienes han jugado al menos la
+  // mitad de los partidos (y, en tiro, con 10 intentos o más).
+  let seasonGrupo = "general";
+  const CELDA_TIRO = (m, n) => (r) => ({ h: shootCell(r.s[m], r.s[n]), v: pct(r.s[m], r.s[n]), ok: r.s[n] >= 10 });
+  const CELDA_MEDIA = (k) => (r) => ({ h: fmtAvg(avg(r.s[k], r.gp)), v: avg(r.s[k], r.gp) });
+  const SIN_MEJOR = (f) => (r) => ({ ...f(r), ok: false });
+  const GRUPOS_JUG = {
+    general: ["General", [["PJ", r => ({ h: r.gp, ok: false })], ["MIN", r => ({ h: fmtMinSec(r.min === null ? null : Math.round(r.min)), ok: false })], ["PTS", CELDA_MEDIA("pts")], ["REB", CELDA_MEDIA("reb")], ["AST", CELDA_MEDIA("ast")], ["VAL", r => { const v = avg(valoracion(r.s), r.gp); return { h: fmtAvg(v), v }; }]]],
+    juego: ["Defensa y +/-", [["ROB", CELDA_MEDIA("stl")], ["TAP", CELDA_MEDIA("blk")], ["PÉR", SIN_MEJOR(CELDA_MEDIA("tov"))], ["FAL", SIN_MEJOR(CELDA_MEDIA("foul"))], ["+/-", r => ({ h: r.pm.avg === null ? "—" : fmtSigned(Math.round(r.pm.avg * 10) / 10), v: r.pm.avg })], ["TOTAL", r => ({ h: fmtSigned(r.pm.total), v: r.pm.total })]]],
+    tiro: ["Tiro", [["TC", CELDA_TIRO("fgm", "fga")], ["T2", CELDA_TIRO("p2m", "p2a")], ["T3", CELDA_TIRO("p3m", "p3a")], ["TL", CELDA_TIRO("ftm", "fta")]]],
+  };
+  const AYUDA_JUG = {
+    general: "Medias por partido. Toca una columna para ordenar.",
+    juego: "Medias por partido. TOTAL es el +/- de toda la temporada.",
+    tiro: "TC: tiros de campo. T2: de dos. T3: triples. TL: tiros libres.",
+  };
   function statsTable(rows) {
-    const sorted = [...rows].sort((a, b) => b.s.pts - a.s.pts);
-    const wrap = el(`<div class="table-wrap"></div>`);
+    const minimo = DB.games.filter(g => (!seasonFinishedOnly || g.status === "final") && g.events.length).length * 0.5;
+    const datos = [...rows].sort((a, b) => avg(b.s.pts, b.gp) - avg(a.s.pts, a.gp)).map(r => ({
+      ...r,
+      pm: seasonPMStats(r.player.id, { finishedOnly: seasonFinishedOnly }),
+      min: seasonMinAvg(r.player.id, { finishedOnly: seasonFinishedOnly }),
+    }));
+    const caja = el(`<div></div>`);
+    const pintar = () => {
+      caja.innerHTML = "";
+      const sel = el(`<div class="seg jug-seg"></div>`);
+      Object.entries(GRUPOS_JUG).forEach(([k, [t]]) => {
+        const b = el(`<button type="button" class="${seasonGrupo === k ? "active" : ""}" aria-pressed="${seasonGrupo === k}">${t}</button>`);
+        b.addEventListener("click", () => { seasonGrupo = k; pintar(); });
+        sel.appendChild(b);
+      });
+      caja.appendChild(sel);
+      const cols = GRUPOS_JUG[seasonGrupo][1];
+      const celdas = datos.map(r => cols.map(([, f]) => f(r)));
+      const mejor = cols.map((_, i) => {
+        const vs = celdas.filter((c, j) => datos[j].gp >= minimo && c[i].ok !== false && typeof c[i].v === "number").map(c => c[i].v);
+        const m = vs.length ? Math.max(...vs) : 0;
+        return m > 0 ? m : null;
+      });
+      const wrap = el(`
+        <div class="jug-wrap"><table class="jug ${seasonGrupo}">
+          <thead><tr><th>Jugador</th>${cols.map(([t]) => `<th>${t}</th>`).join("")}</tr></thead>
+          <tbody>${datos.map((r, j) => `
+            <tr data-pid="${esc(r.player.id)}">
+              <td data-sort="${esc(r.player.name)}"><span class="jg-n"><span class="ri-av">${caraAvatar(r.player)}</span><span>${esc(shortName(r.player.name))}</span></span></td>
+              ${celdas[j].map((c, i) => `<td class="${c.ok !== false && r.gp >= minimo && mejor[i] !== null && c.v === mejor[i] ? "top" : ""}">${c.h}</td>`).join("")}
+            </tr>`).join("")}</tbody>
+        </table></div>`);
+      wrap.querySelectorAll("tbody tr").forEach(tr => tr.addEventListener("click", () => go("/player/" + tr.dataset.pid)));
+      applyTableSort(wrap, "season_" + seasonGrupo);
+      caja.appendChild(wrap);
+      caja.appendChild(el(`<p class="hint" style="margin-top:12px">${AYUDA_JUG[seasonGrupo]} En naranja, el mejor entre quienes han jugado al menos la mitad de los partidos${seasonGrupo === "tiro" ? " y han tirado 10 veces o más" : ""}.</p>`));
+    };
+    pintar();
+    return caja;
+  }
 
-    const table = el(`
-      <table class="stats-table">
-        <thead>
-          <tr>
-            <th>Jugador</th><th>PJ</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>ROB</th><th>TAP</th><th>PÉR</th><th>VAL</th><th>+/-</th><th>+/- TOT</th><th>TC</th><th>T2</th><th>T3</th><th>TL</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${sorted.map(r => {
-            const pm = seasonPMStats(r.player.id, { finishedOnly: seasonFinishedOnly });
-            const minAvg = seasonMinAvg(r.player.id, { finishedOnly: seasonFinishedOnly });
-            return `
-            <tr data-pid="${r.player.id}">
-              <td>${esc(shortName(r.player.name))}</td>
-              <td>${r.gp}</td>
-              <td>${fmtMinSec(minAvg === null ? null : Math.round(minAvg))}</td>
-              <td>${fmtAvg(avg(r.s.pts, r.gp))}</td>
-              <td>${fmtAvg(avg(r.s.reb, r.gp))}</td>
-              <td>${fmtAvg(avg(r.s.ast, r.gp))}</td>
-              <td>${fmtAvg(avg(r.s.stl, r.gp))}</td>
-              <td>${fmtAvg(avg(r.s.blk, r.gp))}</td>
-              <td>${fmtAvg(avg(r.s.tov, r.gp))}</td>
-              <td>${fmtAvg(avg(valoracion(r.s), r.gp))}</td>
-              <td>${pm.avg === null ? "—" : fmtSigned(Math.round(pm.avg * 10) / 10)}</td>
-              <td>${fmtSigned(pm.total)}</td>
-              <td class="pct">${shootCell(r.s.fgm, r.s.fga)}</td>
-              <td class="pct">${shootCell(r.s.p2m, r.s.p2a)}</td>
-              <td class="pct">${shootCell(r.s.p3m, r.s.p3a)}</td>
-              <td class="pct">${shootCell(r.s.ftm, r.s.fta)}</td>
-            </tr>
-          `; }).join("")}
-        </tbody>
-      </table>
-    `);
-    wrap.appendChild(table);
-    table.querySelectorAll("tbody tr[data-pid]").forEach(tr => {
-      tr.addEventListener("click", () => go("/player/" + tr.dataset.pid));
-    });
-    applyTableSort(wrap, "season");
-    wrap.addEventListener("scroll", () => { seasonTableScrollLeft = wrap.scrollLeft; });
-    // El wrap todavía no está en el DOM aquí (se añade justo después, en
-    // el caller), así que fijar scrollLeft ahora no tendría efecto —
-    // scrollWidth/clientWidth valen 0 hasta que esté insertado y pintado.
-    requestAnimationFrame(() => { wrap.scrollLeft = seasonTableScrollLeft; });
-    return wrap;
+  /* ---------------------------------------------------------
+     VIEW: Bote (multas del equipo)
+     Vive dentro de DB.team a propósito: una versión antigua de la app
+     conserva `team` entero al guardar, así que no puede borrarlo.
+     Movimientos: {id, tipo: "multa"|"gasto"|"ingreso", pid, nombre, concepto,
+     importe, fecha, pagado, pagadoEl, ts}
+     --------------------------------------------------------- */
+  const TARIFAS_INICIALES = [
+    { id: "tecnica", nombre: "Técnica", importe: 5 },
+    { id: "antideportiva", nombre: "Antideportiva", importe: 5 },
+    { id: "tarde", nombre: "Llegar tarde", importe: 2 },
+    { id: "falta", nombre: "Faltar sin avisar", importe: 3 },
+  ];
+  const boteMovs = () => asArray(DB.team.bote && DB.team.bote.movs);
+  const boteTarifas = () => (DB.team.bote && DB.team.bote.tarifas ? asArray(DB.team.bote.tarifas) : TARIFAS_INICIALES);
+  function guardarBote(cambios) {
+    DB.team.bote = Object.assign({ tarifas: boteTarifas(), movs: boteMovs() }, cambios);
+    saveDB();
+    render();
+  }
+  const euros = (n) => (Math.round(n * 100) / 100).toLocaleString("es-ES", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + " €";
+  const leerImporte = (t) => { const n = Math.round(parseFloat(String(t).replace(",", ".")) * 100) / 100; return n > 0 && n < 10000 ? n : null; };
+  const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const fechaCorta = (iso) => new Date(iso + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  const suma = (l) => l.reduce((t, m) => t + m.importe, 0);
+  let boteTodo = false;
+
+  route("/bote", (view) => {
+    const movs = [...boteMovs()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.ts || 0) - (a.ts || 0));
+    const multas = movs.filter(m => m.tipo === "multa"), debidas = multas.filter(m => !m.pagado);
+    const pagadas = multas.filter(m => m.pagado), gastos = movs.filter(m => m.tipo === "gasto");
+    const saldo = suma(pagadas) + suma(movs.filter(m => m.tipo === "ingreso")) - suma(gastos);
+
+    view.appendChild(el(`<div class="pagehead"><div><h1>Bote</h1><div class="sub">Multas del equipo</div></div></div>`));
+    const hero = el(`
+      <div class="bote-hero">
+        <div class="bh-k">Hay en el bote</div>
+        <div class="bh-v">${euros(saldo)}</div>
+        <div class="bh-pie"><span>Por cobrar <b>${euros(suma(debidas))}</b></span><span>Gastado <b>${euros(suma(gastos))}</b></span></div>
+      </div>`);
+    view.appendChild(hero);
+    const acc = el(`
+      <div class="bote-acc">
+        <button type="button" class="btn btn-primary" data-multa><svg viewBox="0 0 24 24">${ICONS.plus}</svg>Poner multa</button>
+        <button type="button" class="btn btn-ghost" data-otro>Gasto o ingreso</button>
+      </div>`);
+    acc.querySelector("[data-multa]").addEventListener("click", () => requireAdmin(openMultaSheet));
+    acc.querySelector("[data-otro]").addEventListener("click", () => requireAdmin(openMovimientoSheet));
+    view.appendChild(acc);
+
+    // Quién debe
+    view.appendChild(el(`<div class="section-title">Quién debe</div>`));
+    const porPid = new Map();
+    multas.forEach(m => { const d = porPid.get(m.pid) || { pid: m.pid, nombre: m.nombre, debe: 0, n: 0, total: 0 }; d.total += m.importe; d.n++; if (!m.pagado) d.debe += m.importe; porPid.set(m.pid, d); });
+    const deudores = [...porPid.values()].filter(d => d.debe > 0).sort((a, b) => b.debe - a.debe);
+    if (!deudores.length) {
+      view.appendChild(el(`<div class="card bote-vacio">${multas.length ? "Todo el mundo está al día." : "Todavía no hay multas. Cuando alguien se lleve una técnica o llegue tarde, apúntala aquí."}</div>`));
+    } else {
+      const lista = el(`<div class="card bote-lista"></div>`);
+      deudores.forEach(d => {
+        const p = getPlayer(d.pid);
+        const f = el(`
+          <div class="bote-fila">
+            <div class="ri-av">${p ? caraAvatar(p) : ""}</div>
+            <div class="bf-t"><b>${esc(p ? p.name : d.nombre)}</b><span>${d.n} multa${d.n === 1 ? "" : "s"}, ${euros(d.total)} en total</span></div>
+            <div class="bf-v debe">${euros(d.debe)}</div>
+            <button type="button" class="btn btn-sm btn-ghost">Cobrar</button>
+          </div>`);
+        f.querySelector("button").addEventListener("click", () => requireAdmin(() => confirmDialog(
+          "Cobrar a " + (p ? p.name : d.nombre), `Se marcan como pagadas todas sus multas pendientes: ${euros(d.debe)} al bote.`, "Ha pagado", () => {
+            guardarBote({ movs: boteMovs().map(m => m.tipo === "multa" && m.pid === d.pid && !m.pagado ? { ...m, pagado: true, pagadoEl: hoyISO() } : m) });
+            toast("Cobrado");
+          })));
+        lista.appendChild(f);
+      });
+      view.appendChild(lista);
+    }
+
+    // Movimientos
+    if (movs.length) {
+      view.appendChild(el(`<div class="section-title">Movimientos</div>`));
+      const lista = el(`<div class="card bote-lista"></div>`);
+      (boteTodo ? movs : movs.slice(0, 12)).forEach(m => {
+        const p = m.pid && getPlayer(m.pid), multa = m.tipo === "multa";
+        const f = el(`
+          <button type="button" class="bote-fila toca">
+            <div class="bf-t"><b>${esc(multa ? (p ? p.name : m.nombre) : m.concepto)}</b><span>${multa ? esc(m.concepto) + ", " : m.tipo === "gasto" ? "Gasto, " : "Ingreso, "}${fechaCorta(m.fecha)}</span></div>
+            ${multa ? `<span class="bf-e ${m.pagado ? "ok" : ""}">${m.pagado ? "Pagada" : "Pendiente"}</span>` : ""}
+            <div class="bf-v ${m.tipo === "gasto" ? "sale" : ""}">${m.tipo === "gasto" ? "−" : ""}${euros(m.importe)}</div>
+          </button>`);
+        f.addEventListener("click", () => requireAdmin(() => openDetalleMov(m)));
+        lista.appendChild(f);
+      });
+      view.appendChild(lista);
+      if (!boteTodo && movs.length > 12) {
+        const b = el(`<button type="button" class="btn btn-ghost btn-block" style="margin-top:12px">Ver los ${movs.length} movimientos</button>`);
+        b.addEventListener("click", () => { boteTodo = true; render(); });
+        view.appendChild(b);
+      }
+    }
+
+    // Tarifas
+    view.appendChild(el(`<div class="section-title">Cuánto cuesta</div>`));
+    const tar = el(`<div class="card bote-lista">${boteTarifas().map(t => `<div class="bote-fila"><div class="bf-t"><b>${esc(t.nombre)}</b></div><div class="bf-v">${euros(t.importe)}</div></div>`).join("")}</div>`);
+    view.appendChild(tar);
+    const ed = el(`<button type="button" class="btn btn-ghost btn-block" style="margin-top:12px">Cambiar conceptos y precios</button>`);
+    ed.addEventListener("click", () => requireAdmin(openTarifasSheet));
+    view.appendChild(ed);
+  });
+
+  function openMultaSheet() {
+    const jug = activePlayers().slice().sort((a, b) => a.name.localeCompare(b.name, "es")), tarifas = boteTarifas();
+    openSheet(`
+      <h3 class="modal-title">Poner multa</h3>
+      <div class="field"><label>A quién (uno o varios)</label><div class="bote-quien">${jug.map(p => `<button type="button" data-p="${esc(p.id)}" aria-pressed="false"><span class="ri-av">${caraAvatar(p)}</span><span>${esc(p.name)}</span></button>`).join("")}</div></div>
+      <div class="field"><label>Por qué</label><div class="bote-motivos">${tarifas.map((t, i) => `<button type="button" data-t="${i}" aria-pressed="false">${esc(t.nombre)} <b>${euros(t.importe)}</b></button>`).join("")}<button type="button" data-t="otro" aria-pressed="false">Otro</button></div></div>
+      <div class="field" id="mu-otro" hidden><label>Motivo</label><input type="text" id="mu-txt" maxlength="40"></div>
+      <div class="bote-dos"><div class="field"><label>Importe (€)</label><input type="text" inputmode="decimal" id="mu-imp"></div><div class="field"><label>Fecha</label><input type="date" id="mu-fecha" value="${hoyISO()}"></div></div>
+      <label class="checkbox-row bote-check"><input type="checkbox" id="mu-pag"><span>Ya la ha pagado</span></label>
+      <div class="bote-err" id="mu-err" role="alert"></div>
+      <button type="button" class="btn btn-primary btn-block" id="mu-ok">Apuntar</button>
+    `, { onMount(root) {
+      const sel = new Set(); let motivo = null;
+      const $ = (q) => root.querySelector(q);
+      root.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => {
+        const on = !sel.has(b.dataset.p); on ? sel.add(b.dataset.p) : sel.delete(b.dataset.p); b.setAttribute("aria-pressed", on);
+      }));
+      root.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => {
+        motivo = b.dataset.t;
+        root.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x === b));
+        $("#mu-otro").hidden = motivo !== "otro";
+        $("#mu-imp").value = motivo === "otro" ? "" : String(tarifas[motivo].importe).replace(".", ",");
+      }));
+      $("#mu-ok").addEventListener("click", () => {
+        const concepto = motivo === "otro" ? $("#mu-txt").value.trim() : motivo !== null ? tarifas[motivo].nombre : "", importe = leerImporte($("#mu-imp").value), fecha = $("#mu-fecha").value;
+        const falta = !sel.size ? "Elige al menos a un jugador." : motivo === null ? "Elige el motivo." : !concepto ? "Escribe el motivo." : importe === null ? "Pon un importe mayor que cero." : !fecha ? "Pon la fecha." : "";
+        if (falta) { $("#mu-err").textContent = falta; return; }
+        const pagado = $("#mu-pag").checked;
+        const nuevas = jug.filter(p => sel.has(p.id)).map(p => ({ id: uid(), tipo: "multa", pid: p.id, nombre: p.name, concepto, importe, fecha, pagado, ...(pagado ? { pagadoEl: hoyISO() } : {}), ts: Date.now() }));
+        closeModal();
+        guardarBote({ movs: [...boteMovs(), ...nuevas] });
+        toast(nuevas.length === 1 ? "Multa apuntada" : nuevas.length + " multas apuntadas");
+      });
+    } });
+  }
+
+  function openMovimientoSheet() {
+    openSheet(`
+      <h3 class="modal-title">Gasto o ingreso</h3>
+      <div class="bote-motivos dos" style="margin-bottom:16px"><button type="button" data-k="gasto" aria-pressed="true">Sale dinero</button><button type="button" data-k="ingreso" aria-pressed="false">Entra dinero</button></div>
+      <div class="field"><label>Concepto</label><input type="text" id="mo-txt" maxlength="40" placeholder="Por ejemplo, cena del equipo"></div>
+      <div class="bote-dos"><div class="field"><label>Importe (€)</label><input type="text" inputmode="decimal" id="mo-imp"></div><div class="field"><label>Fecha</label><input type="date" id="mo-fecha" value="${hoyISO()}"></div></div>
+      <div class="bote-err" id="mo-err" role="alert"></div>
+      <button type="button" class="btn btn-primary btn-block" id="mo-ok">Apuntar</button>
+    `, { onMount(root) {
+      let tipo = "gasto"; const $ = (q) => root.querySelector(q);
+      root.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => { tipo = b.dataset.k; root.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b)); }));
+      $("#mo-ok").addEventListener("click", () => {
+        const concepto = $("#mo-txt").value.trim(), importe = leerImporte($("#mo-imp").value), fecha = $("#mo-fecha").value;
+        const falta = !concepto ? "Escribe el concepto." : importe === null ? "Pon un importe mayor que cero." : !fecha ? "Pon la fecha." : "";
+        if (falta) { $("#mo-err").textContent = falta; return; }
+        closeModal();
+        guardarBote({ movs: [...boteMovs(), { id: uid(), tipo, concepto, importe, fecha, ts: Date.now() }] });
+        toast("Apuntado");
+      });
+    } });
+  }
+
+  function openDetalleMov(m) {
+    const multa = m.tipo === "multa", p = m.pid && getPlayer(m.pid);
+    openSheet(`
+      <h3 class="modal-title">${esc(multa ? (p ? p.name : m.nombre) : m.concepto)}</h3>
+      <p class="hint" style="margin-bottom:18px">${multa ? esc(m.concepto) + ", " : ""}${euros(m.importe)}, ${fechaCorta(m.fecha)}${multa ? (m.pagado ? ". Pagada" + (m.pagadoEl ? " el " + fechaCorta(m.pagadoEl) : "") + "." : ". Pendiente de pago.") : "."}</p>
+      ${multa ? `<button type="button" class="btn ${m.pagado ? "btn-ghost" : "btn-primary"} btn-block" id="dm-pag" style="margin-bottom:10px">${m.pagado ? "Marcar como pendiente" : "Marcar como pagada"}</button>` : ""}
+      <button type="button" class="btn btn-danger btn-block" id="dm-del">Borrar</button>
+    `, { onMount(root) {
+      root.querySelector("#dm-pag")?.addEventListener("click", () => {
+        closeModal();
+        guardarBote({ movs: boteMovs().map(x => { if (x.id !== m.id) return x; const { pagadoEl, ...r } = x; return m.pagado ? { ...r, pagado: false } : { ...r, pagado: true, pagadoEl: hoyISO() }; }) });
+      });
+      root.querySelector("#dm-del").addEventListener("click", () => confirmDialog("Borrar movimiento", "Desaparece del bote y no se puede recuperar.", "Borrar", () => { guardarBote({ movs: boteMovs().filter(x => x.id !== m.id) }); toast("Borrado"); }, true));
+    } });
+  }
+
+  function openTarifasSheet() {
+    const fila = (t) => `<div class="bote-tar"><input type="text" maxlength="40" aria-label="Concepto" placeholder="Concepto" value="${esc(t.nombre)}"><input type="text" inputmode="decimal" aria-label="Importe en euros" placeholder="€" value="${t.importe ? String(t.importe).replace(".", ",") : ""}"><button type="button" class="iconbtn" aria-label="Quitar"><svg viewBox="0 0 24 24">${ICONS.x}</svg></button></div>`;
+    openSheet(`
+      <h3 class="modal-title">Conceptos y precios</h3>
+      <p class="hint" style="margin-bottom:14px">Los cambios valen para las multas nuevas. Las ya apuntadas no cambian.</p>
+      <div class="field" id="ta-l">${boteTarifas().map(fila).join("")}</div>
+      <button type="button" class="btn btn-ghost btn-block" id="ta-mas" style="margin-bottom:14px">Añadir concepto</button>
+      <div class="bote-err" id="ta-err" role="alert"></div>
+      <button type="button" class="btn btn-primary btn-block" id="ta-ok">Guardar</button>
+    `, { onMount(root) {
+      const l = root.querySelector("#ta-l");
+      l.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) b.parentElement.remove(); });
+      root.querySelector("#ta-mas").addEventListener("click", () => { l.appendChild(el(fila({ nombre: "", importe: 0 }))); l.lastElementChild.querySelector("input").focus(); });
+      root.querySelector("#ta-ok").addEventListener("click", () => {
+        const fs = [...l.querySelectorAll(".bote-tar")].map(f => { const [a, b] = f.querySelectorAll("input"); return { id: uid(), nombre: a.value.trim(), importe: leerImporte(b.value), vacia: !a.value.trim() && !b.value.trim() }; }).filter(f => !f.vacia);
+        if (!fs.length || fs.some(f => !f.nombre || f.importe === null)) { root.querySelector("#ta-err").textContent = fs.length ? "Cada concepto necesita nombre e importe." : "Deja al menos un concepto."; return; }
+        closeModal();
+        guardarBote({ tarifas: fs.map(({ vacia, ...t }) => t) });
+        toast("Guardado");
+      });
+    } });
   }
 
   /* ---------------------------------------------------------
@@ -3044,9 +3261,10 @@
   route("/settings", (view) => {
     view.appendChild(el(`
       <div class="pagehead">
-        <div><h1>Ajustes</h1></div>
+        <div class="pagehead-left"><button class="iconbtn" id="back-btn" aria-label="Volver"><svg viewBox="0 0 24 24">${ICONS.back}</svg></button><h1>Ajustes</h1></div>
       </div>
     `));
+    view.querySelector("#back-btn").addEventListener("click", () => goBack("/"));
 
     const card = el(`
       <div class="card">
@@ -3082,7 +3300,7 @@
     } else {
       secCard.innerHTML = `
         <p class="hint" style="margin-bottom:14px">Protección activada. Este dispositivo está ${isUnlocked() ? "<b style='color:var(--good)'>desbloqueado (modo administrador)</b>" : "<b>en modo solo lectura</b>"}.</p>
-        ${isUnlocked() ? `<button class="btn btn-ghost btn-block" id="sec-lock" style="margin-bottom:10px">Bloquear este dispositivo</button>` : ""}
+        ${isUnlocked() ? `<button class="btn btn-ghost btn-block" id="sec-lock" style="margin-bottom:10px">Bloquear este dispositivo</button>` : `<button class="btn btn-primary btn-block" id="sec-unlock" style="margin-bottom:10px">Entrar como administrador</button>`}
         <button class="btn btn-ghost btn-block" id="sec-change" style="margin-bottom:10px">Cambiar contraseña</button>
         <button class="btn btn-danger btn-block" id="sec-disable">Desactivar protección</button>
       `;
@@ -3100,6 +3318,7 @@
       render();
       toast("Protección activada");
     });
+    secCard.querySelector("#sec-unlock")?.addEventListener("click", () => openUnlockPrompt(() => render()));
     secCard.querySelector("#sec-lock")?.addEventListener("click", () => {
       lockAdmin();
       render();
@@ -3230,17 +3449,7 @@
      Init
      --------------------------------------------------------- */
   const adminToggleBtn = document.getElementById("admin-toggle");
-  adminToggleBtn.addEventListener("click", () => {
-    if (isUnlocked() && isAdminConfigured()) {
-      confirmDialog("Bloquear modo administrador", "Este dispositivo volverá a modo solo lectura.", "Bloquear", () => {
-        lockAdmin();
-        renderAdminBadge();
-        render();
-      });
-    } else if (!isUnlocked()) {
-      openUnlockPrompt(() => render());
-    }
-  });
+  adminToggleBtn.addEventListener("click", () => go("/settings"));
 
   // Sin "arrastrar para refrescar". En Android lo hace el CSS (overscroll-behavior
   // en html); en iPhone además se corta el gesto, pero solo estando arriba del
