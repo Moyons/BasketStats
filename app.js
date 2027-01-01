@@ -567,7 +567,7 @@
     view.innerHTML = "";
     document.body.classList.remove("statpad-open");
     if (adminToggleBtn) view.appendChild(adminToggleBtn);
-    if (isNavigation) window.scrollTo(0, 0);
+    if (isNavigation) { window.scrollTo(0, 0); cerrarPresentacion(); }
     m.handler(view, m.params);
     if (isNavigation) animateEntrance(view);
     updateTabbar(path);
@@ -791,7 +791,7 @@
       if (star) {
         const card = el(`
           <div class="star-card">
-            <div class="star-av">${avatarSVG(star.player, { bust: true })}</div>
+            <div class="star-av">${avatarSVG(star.player)}</div>
             <div class="star-info">
               <div class="star-k">Protagonista del último partido</div>
               <div class="star-nm">${esc(star.player.name)}</div>
@@ -848,11 +848,12 @@
     const rivalNorm = (p.rival || "").trim().toUpperCase();
     if (!rivalNorm) return null;
     const diaFbm = p.fecha ? p.fecha.slice(0, 10) : null;
-    return DB.games.find(g => {
-      if ((g.opponent || "").trim().toUpperCase() !== rivalNorm) return false;
-      if (diaFbm && g.date) return g.date === diaFbm;
-      return true;
-    }) || null;
+    // La fecha apuntada en la app puede bailar unos días respecto a la oficial:
+    // vale el partido contra ese rival más cercano, con una semana de margen.
+    const dias = (g) => diaFbm && g.date ? Math.abs(new Date(g.date) - new Date(diaFbm)) / 864e5 : 0;
+    return DB.games
+      .filter(g => (g.opponent || "").trim().toUpperCase() === rivalNorm && dias(g) <= 7)
+      .sort((a, b) => dias(a) - dias(b))[0] || null;
   }
 
   // Liga (calendario.json, actualizado desde la web de la FBM): el próximo
@@ -983,7 +984,7 @@
             <div class="cal-campo">${formatCampo(p.campo)}</div>
           </div>
           <div class="cal-res">${resultado}</div>
-          ${irAlPartido ? `<svg class="cal-go" viewBox="0 0 24 24">${ICONS.chevron}</svg>` : ""}
+          ${p.jugado ? `<svg class="cal-go" viewBox="0 0 24 24">${irAlPartido ? ICONS.chevron : ""}</svg>` : ""}
         </div>`);
       // Partido ya jugado y creado en la app -> sus estadísticas; si no, el equipo rival.
       fila.addEventListener("click", () => {
@@ -1140,8 +1141,10 @@
       return;
     }
     if (!ligaJornada || !jornadas.includes(ligaJornada)) {
-      const pendiente = todos.filter(p => !p.jugado).sort((a, b) => numJ(a.jornada) - numJ(b.jornada))[0];
-      ligaJornada = pendiente ? pendiente.jornada : jornadas[jornadas.length - 1];
+      // La del próximo partido por fecha (un aplazado antiguo sin resultado no cuenta).
+      const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      const proximo = todos.filter(p => !p.jugado && p.fecha && new Date(p.fecha) >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+      ligaJornada = proximo ? proximo.jornada : jornadas[jornadas.length - 1];
     }
     const etiqueta = (j) => { const m = /(\d+)/.exec(j); return m ? "J" + m[1] : j; };
     const fila = el(`<div class="pill-toggle" style="margin-top:12px"></div>`);
@@ -1168,7 +1171,8 @@
         centro = `<span class="gr-score tabular">${p.puntosLocal} - ${p.puntosVisitante}</span>`;
       } else {
         const f = p.fecha ? fmtFecha(p.fecha) : null;
-        centro = `<span class="gr-score gr-pending">${f ? `${esc(f.dia)}<br>${esc(f.hora)}` : "—"}</span>`;
+        const pasado = p.fecha && new Date(p.fecha) < new Date(new Date().setHours(0, 0, 0, 0));
+        centro = `<span class="gr-score gr-pending">${pasado ? "Sin<br>resultado" : f ? `${esc(f.dia)}<br>${esc(f.hora)}` : "—"}</span>`;
       }
       tarjeta.appendChild(el(`
         <div class="gr-row">
@@ -1212,40 +1216,16 @@
      cada atributo se escala entre el peor y el mejor de la plantilla.
      --------------------------------------------------------- */
   const POS_ABBR = { "Base": "BAS", "Escolta": "ESC", "Alero": "ALE", "Ala-pívot": "ALP", "Pívot": "PIV" };
-  const SKINS = ["#f6d5b8", "#e9b98f", "#c98e64", "#9a6240", "#5f3b26"];
-  const HAIR_COLORS = ["#1b1410", "#4a2c17", "#8a5a2b", "#d1a24a", "#c2511f", "#8d8d95"];
-  const HAIR_STYLES = ["Corto", "Rapado", "Afro", "Coleta", "Cinta", "Calvo"];
   const ATTRS = [
-    { key: "ANO", name: "Anotación", unit: "pts/partido", fmt: r => fmtAvg(r.ano) },
-    { key: "REB", name: "Rebote", unit: "reb/partido", fmt: r => fmtAvg(r.reb) },
-    { key: "PAS", name: "Pase", unit: "ast/partido", fmt: r => fmtAvg(r.pas) },
-    { key: "DEF", name: "Defensa", unit: "robos+tapones/partido", fmt: r => fmtAvg(r.def) },
-    { key: "TIR", name: "Eficacia de tiro", unit: "pts por tiro", fmt: r => r.tir.toFixed(2) },
-    { key: "IMP", name: "Impacto", unit: "valoración/partido", fmt: r => fmtAvg(r.imp) },
+    { key: "PTS", name: "Puntos", unit: "por partido", fmt: r => fmtAvg(r.ano) },
+    { key: "REB", name: "Rebote", unit: "por partido", fmt: r => fmtAvg(r.reb) },
+    { key: "PAS", name: "Pase", unit: "asist. por partido", fmt: r => fmtAvg(r.pas) },
+    { key: "DEF", name: "Defensa", unit: "robos + tapones", fmt: r => fmtAvg(r.def) },
+    { key: "EFI", name: "Eficacia", unit: "puntos por tiro", fmt: r => r.tir.toFixed(2) },
+    { key: "IMP", name: "Impacto", unit: "valoración media", fmt: r => fmtAvg(r.imp) },
   ];
-  const ATTR_W = { ANO: 0.26, TIR: 0.16, REB: 0.14, PAS: 0.14, DEF: 0.14, IMP: 0.16 };
+  const ATTR_W = { PTS: 0.26, EFI: 0.16, REB: 0.14, PAS: 0.14, DEF: 0.14, IMP: 0.16 };
 
-  function hashStr(s) {
-    let h = 2166136261;
-    for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-    return h >>> 0;
-  }
-  function avatarCfg(p) {
-    const a = p.avatar || {};
-    const h = hashStr(p.id || p.name || "x");
-    return {
-      skin: a.skin ?? (photoFor(p) ? (PHOTO_SKIN[normNombre(p.name)] ?? 1) : h % 5),
-      style: a.style ?? (h >>> 3) % 6,
-      hc: a.hc ?? (h >>> 6) % 6,
-      beard: a.beard ?? ((h >>> 9) % 4 === 0),
-    };
-  }
-  // Foto del jugador (si hay): la de la plantilla, por nombre sin acentos.
-  const normNombre = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
-  function photoFor(p) { return p.photo || (window.BS_PHOTOS || {})[normNombre(p.name)] || null; }
-  let photoSeq = 0;
-  // Tono de piel del cuerpo cuando el jugador tiene foto (0 más claro ... 4 más oscuro).
-  const PHOTO_SKIN = { leo: 0, samu: 1, pedro: 0, oriol: 0, alex: 0, kike: 2 };
   function posAbbr(p) { return POS_ABBR[p.position] || "JUG"; }
 
   // Valoraciones de todos los jugadores con partidos jugados.
@@ -1269,9 +1249,9 @@
       const lo = Math.min(...vs), hi = Math.max(...vs);
       return (v) => hi === lo ? 72 : Math.round(52 + 44 * (v - lo) / (hi - lo));
     };
-    const sc = { ANO: scale("ano"), REB: scale("reb"), PAS: scale("pas"), DEF: scale("def"), TIR: scale("tir"), IMP: scale("imp") };
+    const sc = { PTS: scale("ano"), REB: scale("reb"), PAS: scale("pas"), DEF: scale("def"), EFI: scale("tir"), IMP: scale("imp") };
     raw.forEach(r => {
-      const a = { ANO: sc.ANO(r.ano), REB: sc.REB(r.reb), PAS: sc.PAS(r.pas), DEF: sc.DEF(r.def), TIR: sc.TIR(r.tir), IMP: sc.IMP(r.imp) };
+      const a = { PTS: sc.PTS(r.ano), REB: sc.REB(r.reb), PAS: sc.PAS(r.pas), DEF: sc.DEF(r.def), EFI: sc.EFI(r.tir), IMP: sc.IMP(r.imp) };
       let ovr = 0;
       Object.keys(ATTR_W).forEach(k => { ovr += a[k] * ATTR_W[k]; });
       ovr = Math.round(ovr);
@@ -1286,73 +1266,199 @@
     return out;
   }
 
-  /* ---------- Avatar ---------- */
-  function shade(hex, f) {
-    const n = parseInt(hex.slice(1), 16);
-    const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
-    return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
-  }
-  function hairSVG(cfg, hairC, part) {
-    // part "back" se pinta antes de la cabeza; "front" después
-    const s = cfg.style;
-    if (part === "back") {
-      if (s === 2) return `<circle cx="100" cy="54" r="34" fill="${hairC}"/>`;
-      if (s === 3) return `<g class="av-pony"><ellipse cx="131" cy="66" rx="9" ry="17" fill="${hairC}" transform="rotate(-18 131 66)"/></g>`;
-      return "";
+  /* ---------- Retratos ilustrados ----------
+     Dibujo vectorial de cada jugador, hecho a partir de las proporciones de su
+     cara y sus rasgos. Se usa como imagen (<img>) para que pinte rápido. */
+  const RETRATOS = (() => {
+    // Retratos ilustrados de la plantilla. Cada cara usa las proporciones medidas en
+    // sus fotos (en unidades "distancia entre centros de ojos") y rasgos a mano.
+    const U=44, CX=120, EY=112;
+    const SKIN={
+     light:{b:'#f3c8a6',s:'#dda07c',d:'#b8745a',h:'#ffe3ca',lip:'#cf7a6c'},
+     mid:  {b:'#e9b48d',s:'#cd8c66',d:'#a5634a',h:'#fbd5b2',lip:'#bd6a5c'},
+     tan:  {b:'#d69d72',s:'#b57650',d:'#8b5138',h:'#eec096',lip:'#a95a4c'}};
+    const M={faceW:2.27,jawW:1.87,chinW:1.06,chin:1.82,eyeW:.435,gap:.565,browY:.365,browIn:.35,noseW:.71,noseY:.67,mouthY:1.04,mouthW:1.01};
+    // hair: [base, luz, sombra]
+    const P={
+     oscar:{skin:'mid',faceW:2.26,jawW:1.89,chinW:1.07,chin:1.89,eyeW:.45,eyeH:.13,gap:.55,browY:.42,browIn:.42,noseW:.77,noseY:.72,mouthY:1.05,mouthW:1.12,smile:.09,open:0,
+      iris:'#5a3a22',brow:5.6,bc:'#33221a',hair:['#3b271c','#6a4a35','#21140e'],beard:{c:'#2f1f17',d:.62,cheek:.3,mo:.8},style:{k:'side',vol:13,drop:4,n:15,sweep:.45}},
+     saiz:{skin:'mid',faceW:2.38,jawW:1.95,chinW:1.13,chin:2.1,eyeW:.43,eyeH:.1,gap:.57,browY:.30,browIn:.25,noseW:.79,noseY:.8,mouthY:1.25,mouthW:1.12,smile:.12,open:.2,
+      iris:'#4d3620',brow:7.4,bc:'#261811',hair:['#33221a','#6b4a33','#1b100b'],beard:{c:'#33211a',d:.5,cheek:.18,mo:.72},style:{k:'back',vol:27,drop:-6,n:15,sweep:.15}},
+     leo:{skin:'light',faceW:2.3,jawW:1.88,chinW:1.1,chin:1.98,eyeW:.43,eyeH:.14,gap:.57,browY:.41,browIn:.38,noseW:.72,noseY:.7,mouthY:1.15,mouthW:1,smile:.08,open:.13,
+      iris:'#56616a',brow:5,bc:'#5c4433',hair:['#6a4f3b','#9c7a5c','#44301f'],beard:{c:'#6a4c38',d:.46,cheek:.3,mo:.5},style:{k:'quiff',vol:23,drop:-5,n:13,sweep:.8},glasses:1},
+     guille:{skin:'mid',faceW:2.22,jawW:1.84,chinW:1.06,chin:1.9,eyeW:.43,eyeH:.12,gap:.57,browY:.39,browIn:.35,noseW:.75,noseY:.67,mouthY:1.04,mouthW:1,smile:.07,open:0,
+      iris:'#4b2f1c',brow:6.6,bc:'#2e1d14',hair:['#3d281c','#70503a','#22140d'],beard:{c:'#472c1d',d:.93,cheek:.62,mo:.95},style:{k:'quiff',vol:17,drop:3,n:13,sweep:.95}},
+     oriol:{skin:'light',faceW:2.1,jawW:1.72,chinW:1.0,chin:1.8,eyeW:.45,eyeH:.14,gap:.55,browY:.37,browIn:.33,noseW:.65,noseY:.69,mouthY:1.01,mouthW:.84,smile:-.01,open:0,
+      iris:'#7f98a5',brow:7,bc:'#2a1d18',hair:['#30241e','#54423a','#1a120e'],beard:{c:'#35251e',d:.66,cheek:.4,mo:.7},style:{k:'crop',vol:8,drop:-2,n:17,peak:7}},
+     galdeano:{skin:'light',faceW:2.38,jawW:2.0,chinW:1.16,chin:1.82,eyeW:.47,eyeH:.13,gap:.53,browY:.37,browIn:.34,noseW:.74,noseY:.66,mouthY:.97,mouthW:1.02,smile:.04,open:.12,
+      iris:'#3d2618',brow:6.4,bc:'#271b16',hair:['#332722','#66544a','#1a1210'],beard:{c:'#4a352b',d:.3,cheek:.22,mo:.34},style:{k:'fringe',vol:19,drop:17,n:12,sweep:.9,long:1}},
+     samu:{skin:'light',faceW:2.15,jawW:1.74,chinW:1.0,chin:1.84,eyeW:.43,eyeH:.1,gap:.58,browY:.39,browIn:.36,noseW:.75,noseY:.66,mouthY:1.02,mouthW:1.16,smile:.16,open:.27,
+      iris:'#5f432b',brow:4.8,bc:'#65452c',hair:['#7c5637','#b58458','#523520'],beard:null,style:{k:'messy',vol:24,drop:5,n:17,sweep:.75}},
+     victor:{skin:'light',rosy:1,faceW:2.34,jawW:1.95,chinW:1.1,chin:1.8,eyeW:.44,eyeH:.12,gap:.56,browY:.39,browIn:.35,noseW:.72,noseY:.67,mouthY:.98,mouthW:1.02,smile:.09,open:0,
+      iris:'#59412b',brow:6,bc:'#2e1f18',hair:['#35261e','#604838','#1d130e'],beard:{c:'#4a3328',d:.3,cheek:.14,mo:.42},style:{k:'side',vol:13,drop:2,n:16,sweep:-.6}},
+     pedro:{skin:'light',rosy:1,faceW:2.16,jawW:1.78,chinW:1.04,chin:1.84,eyeW:.45,eyeH:.14,gap:.56,browY:.33,browIn:.3,noseW:.7,noseY:.67,mouthY:1.03,mouthW:.92,smile:.03,open:0,
+      iris:'#7ba0ae',brow:4.4,bc:'#8d6c48',hair:['#a98456','#d6b582','#7c5c38'],beard:null,style:{k:'fringe',vol:12,drop:3,n:15,sweep:-.25}},
+     kike:{skin:'tan',faceW:2.3,jawW:1.87,chinW:1.06,chin:1.95,eyeW:.43,eyeH:.11,gap:.57,browY:.34,browIn:.3,noseW:.73,noseY:.71,mouthY:1.09,mouthW:1.17,smile:.14,open:.22,
+      iris:'#38220f',brow:6.6,bc:'#1b120e',hair:['#211814','#4a3830','#110b08'],beard:{c:'#1d1410',d:.88,cheek:.55,mo:.9},style:{k:'spike',vol:17,drop:-4,n:15,sweep:.2}},
+     mario:{skin:'light',faceW:2.3,jawW:1.9,chinW:1.08,chin:1.86,eyeW:.43,eyeH:.1,gap:.57,browY:.36,browIn:.33,noseW:.69,noseY:.68,mouthY:1.02,mouthW:1.04,smile:.13,open:.2,
+      iris:'#5c5a3c',brow:5.4,bc:'#33231b',hair:['#38271f','#6a4f3e','#1f140f'],beard:null,style:{k:'messy',vol:24,drop:13,n:15,sweep:-.3,wave:1}},
+     romo:{skin:'light',faceW:2.34,jawW:2.0,chinW:1.14,chin:1.82,eyeW:.43,eyeH:.1,gap:.58,browY:.35,browIn:.32,noseW:.72,noseY:.66,mouthY:1.0,mouthW:1.09,smile:.12,open:.16,
+      iris:'#5d4029',brow:5.6,bc:'#3c291e',hair:['#4b3325','#7d5b43','#2c1c13'],beard:{c:'#5d4434',d:.14,cheek:.1,mo:.14},style:{k:'side',vol:16,drop:2,n:14,sweep:.9}},
+     romero:{skin:'mid',faceW:2.1,jawW:1.74,chinW:1.0,chin:1.92,eyeW:.43,eyeH:.11,gap:.57,browY:.35,browIn:.3,noseW:.68,noseY:.7,mouthY:1.08,mouthW:.98,smile:.08,open:.1,
+      iris:'#341f12',brow:7.2,bc:'#17100d',hair:['#1e1714','#43352e','#0e0907'],beard:{c:'#1a1210',d:.95,cheek:.68,mo:.95},style:{k:'crop',vol:11,drop:-3,n:17,sweep:.3}},
+     alex:{skin:'light',faceW:2.2,jawW:1.77,chinW:1.04,chin:1.84,eyeW:.43,eyeH:.1,gap:.57,browY:.35,browIn:.32,noseW:.68,noseY:.68,mouthY:1.06,mouthW:.98,smile:.12,open:.2,
+      iris:'#5b452c',brow:5,bc:'#3e2b1f',hair:['#4d3627','#80604a','#2d1d13'],beard:null,style:{k:'messy',vol:19,drop:11,n:14,sweep:.45}},
+     odrio:{skin:'mid',faceW:2.2,jawW:1.85,chinW:1.06,chin:1.78,eyeW:.43,eyeH:.1,gap:.57,browY:.35,browIn:.31,noseW:.68,noseY:.65,mouthY:.98,mouthW:1.0,smile:.1,open:.13,
+      iris:'#33200f',brow:6.4,bc:'#17110e',hair:['#1e1815','#473a34','#0e0a08'],beard:{c:'#1f1612',d:.55,cheek:.2,mo:.72},style:{k:'messy',vol:22,drop:15,n:13,sweep:-.6,long:1}},
+    };
+    const r1=n=>Math.round(n*10)/10, pt=(x,y)=>r1(x)+' '+r1(y);
+    // curva suave cerrada/abierta por puntos
+    function spline(ps,closed,t=.5){const n=ps.length,g=i=>closed?ps[(i+n)%n]:ps[Math.max(0,Math.min(n-1,i))];let d='M'+pt(...ps[0]);
+     for(let i=0;i<(closed?n:n-1);i++){const a=g(i-1),b=g(i),c=g(i+1),e=g(i+2);d+='C'+pt(b[0]+(c[0]-a[0])*t/3*1,b[1]+(c[1]-a[1])*t/3)+' '+pt(c[0]-(e[0]-b[0])*t/3,c[1]-(e[1]-b[1])*t/3)+' '+pt(...c)}return d+(closed?'Z':'')}
+    function rng(s){let h=7;for(const c of s)h=h*31+c.charCodeAt(0)>>>0;return()=>{h=(h*1664525+1013904223)>>>0;return h/4294967296}}
+    function lock(x0,y0,x1,y1,w,b,c,o){const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,mx=x0+dx*.5+nx*b,my=y0+dy*.5+ny*b;
+     return `<path d="M${pt(x0-nx*w*.35,y0-ny*w*.35)}Q${pt(mx-nx*w*.62,my-ny*w*.62)} ${pt(x1,y1)}Q${pt(mx+nx*w*.62,my+ny*w*.62)} ${pt(x0+nx*w*.35,y0+ny*w*.35)}Z" fill="${c}"${o?` opacity="${o}"`:''}/>`}
+    function head(name){
+     const q=P[name],S=SKIN[q.skin],R=rng(name),f={};
+     const ex=(k,a=1.35)=>M[k]+(q[k]-M[k])*a;
+     for(const k in M)f[k]=ex(k,/chin$|mouthY|noseY/.test(k)?1.15:1.3);
+     const X=u=>CX+u*U,Y=v=>EY+v*U,hw=f.faceW/2,top=-1.0;
+     const half=[[hw*.55,top-.34],[hw*.9,-.72],[hw*.985,-.2],[hw*.975,.35],[f.jawW/2*1.01,f.chin*.57],[f.jawW/2*.84,f.chin*.76],[f.chinW/2*.86,f.chin*.945],[f.chinW/2*.34,f.chin*1.0]];
+     const face=[[0,top-.48],...half,...half.slice().reverse().map(([a,b])=>[-a,b])].map(([a,b])=>[X(a),Y(b)]);
+     const F=spline(face,true,.55);
+     const cy0=Y(f.chin),nk=f.jawW/2*.74*U;
+     let o=`<path d="M${pt(CX-nk,cy0-44)}L${pt(CX-nk-2,cy0+14)}Q${pt(CX-nk-12,cy0+26)} ${pt(CX-64,cy0+44)}L${pt(CX+64,cy0+44)}Q${pt(CX+nk+12,cy0+26)} ${pt(CX+nk+2,cy0+14)}L${pt(CX+nk,cy0-44)}Z" fill="${S.b}"/><path d="M${pt(CX-nk,cy0-30)}Q${pt(CX,cy0+34)} ${pt(CX+nk,cy0-30)}L${pt(CX+nk+2,cy0+14)}Q${pt(CX+10,cy0+34)} ${pt(CX-nk,cy0-4)}Z" fill="${S.d}" opacity=".6"/>`+jersey(cy0,nk);
+     // orejas
+     for(const s of [-1,1]){const ex=X(s*hw*.97),ey=Y(.14);o+=`<path d="M${pt(ex-s*3,ey-18)}C${pt(ex+s*9,ey-25)} ${pt(ex+s*15,ey-12)} ${pt(ex+s*12,ey+2)}C${pt(ex+s*10,ey+15)} ${pt(ex+s*3,ey+22)} ${pt(ex-s*3,ey+17)}Z" fill="${s>0?S.s:S.b}"/><path d="M${pt(ex+s*1,ey-13)}C${pt(ex+s*8,ey-17)} ${pt(ex+s*10,ey-6)} ${pt(ex+s*6,ey+5)}" stroke="${S.d}" stroke-width="2" fill="none" opacity=".55" stroke-linecap="round"/>`}
+     // cara + volumen
+     o+=`<path d="${F}" fill="url(#sk)"/><g clip-path="url(#fc)">`;
+     o+=`<path d="M${pt(X(hw*.62),30)}C${pt(X(hw*.78),80)} ${pt(X(hw*.66),110)} ${pt(X(hw*.74),Y(.5))}C${pt(X(hw*.62),Y(.95))} ${pt(X(hw*.5),Y(1.3))} ${pt(X(.18),Y(f.chin+.1))}L200 230L200 20Z" fill="${S.s}" opacity=".62"/>`;
+     o+=`<ellipse cx="${r1(X(-.16))}" cy="${r1(Y(-.72))}" rx="27" ry="13" fill="${S.h}" opacity=".5"/>`;
+     for(const s of[-1,1])o+=`<ellipse cx="${r1(X(s*.66))}" cy="${r1(Y(.52))}" rx="15" ry="9" fill="${q.rosy?'#e8775f':S.lip}" opacity="${q.rosy?.3:.16}" filter="url(#b3)"/><ellipse cx="${r1(X(s*.64-.06))}" cy="${r1(Y(.36))}" rx="11" ry="4.5" fill="${S.h}" opacity="${s<0?.55:.28}" filter="url(#b2)"/>`;
+     // cuencas de los ojos
+     const ec=f.gap/2+f.eyeW/2;
+     for(const s of[-1,1])o+=`<ellipse cx="${r1(X(s*ec*.96))}" cy="${r1(Y(-.1))}" rx="15" ry="9.5" fill="${S.s}" opacity=".6" filter="url(#b2)"/>`;
+     // barba
+     const mw=f.mouthW/2,my=f.mouthY;
+     if(q.beard){const b=q.beard;
+      const outer=[[hw*1.02,.12],[hw*1.03,.5],[f.jawW/2*1.06,f.chin*.58],[f.jawW/2*.9,f.chin*.8],[f.chinW/2*.95,f.chin*.99],[0,f.chin*1.07]];
+      const ck=b.cheek; // altura de la barba en la mejilla
+      const inner=[[mw*.78,my+.32],[mw*1.22,my+.06-ck*.08],[hw*.68,my-.12-ck*.25],[hw*.83,.42],[hw*.9,.1]];
+      const ch=[[0,my+.34]];
+      const R1=[...outer,...outer.slice(0,-1).reverse().map(([a,c])=>[-a,c])];
+      const I1=[...inner.slice().reverse().map(([a,c])=>[-a,c]),...ch,...inner];
+      const poly=[...R1,...I1].map(([a,c])=>[X(a),Y(c)]);
+      o+=`<path d="${spline(poly,true,.8)}" fill="${b.c}" opacity="${b.d}" filter="url(#${b.d>.8?'b1':'b2'})"/>`;
+      // perilla bajo el labio
+      o+=`<path d="M${pt(X(-.1),Y(my+.27))}Q${pt(X(0),Y(my+.23))} ${pt(X(.1),Y(my+.27))}L${pt(X(.22),Y(my+.5))}L${pt(X(-.22),Y(my+.5))}Z" fill="${b.c}" opacity="${b.d}" filter="url(#b1)"/>`;
+      // bigote
+      const ny=f.noseY+.1,w=mw*1.13;
+      o+=`<path d="M${pt(X(0),Y(ny+.03))}C${pt(X(w*.45),Y(ny-.02))} ${pt(X(w*.85),Y(my-.16))} ${pt(X(w),Y(my+.1))}C${pt(X(w*.8),Y(my-.01))} ${pt(X(w*.4),Y(my-.1))} ${pt(X(0),Y(my-.1))}C${pt(X(-w*.4),Y(my-.1))} ${pt(X(-w*.8),Y(my-.01))} ${pt(X(-w),Y(my+.1))}C${pt(X(-w*.85),Y(my-.16))} ${pt(X(-w*.45),Y(ny-.02))} ${pt(X(0),Y(ny+.03))}Z" fill="${b.c}" opacity="${b.mo}" filter="url(#b1)"/>`;
+      if(b.d>.45){ // pelitos de la barba
+       let h='';for(let i=0;i<46;i++){const a=(R()*2-1),xx=a*f.jawW/2*.92,base=f.chin*(1-.36*a*a);const yy=base-.05-R()*.2;h+=`M${pt(X(xx),Y(yy))}l${r1(a*2+R()-.5)} ${r1(3+R()*2)}`}
+       o+=`<path d="${h}" stroke="${b.d>.8?q.hair[1]:b.c}" stroke-width="1" opacity="${b.d>.8?.38:.55}" fill="none" stroke-linecap="round"/>`}
+     }
+     o+=`</g>`;
+     // nariz
+     const nw=f.noseW/2*.76,ny=f.noseY;
+     o+=`<path d="M${pt(X(.1),Y(-.12))}C${pt(X(.13),Y(.2))} ${pt(X(.17),Y(.4))} ${pt(X(nw),Y(ny-.1))}C${pt(X(nw*.9),Y(ny+.06))} ${pt(X(nw*.4),Y(ny+.1))} ${pt(X(.04),Y(ny+.08))}C${pt(X(.13),Y(.45))} ${pt(X(.02),Y(.1))} ${pt(X(.1),Y(-.12))}Z" fill="${S.s}" opacity=".75"/>`;
+     o+=`<path d="M${pt(X(-.05),Y(-.05))}C${pt(X(-.03),Y(.2))} ${pt(X(-.06),Y(.38))} ${pt(X(-.05),Y(ny-.16))}" stroke="${S.h}" stroke-width="5" stroke-linecap="round" fill="none" opacity=".6"/>`;
+     o+=`<ellipse cx="${r1(X(-.03))}" cy="${r1(Y(ny-.1))}" rx="5" ry="3.6" fill="${S.h}" opacity=".75" filter="url(#b1)"/>`;
+     for(const s of[-1,1])o+=`<path d="M${pt(X(s*nw*.95),Y(ny-.17))}C${pt(X(s*nw*1.22),Y(ny-.08))} ${pt(X(s*nw*1.08),Y(ny+.07))} ${pt(X(s*nw*.72),Y(ny+.04))}" stroke="${S.d}" stroke-width="1.7" fill="none" stroke-linecap="round" opacity=".75"/><path d="M${pt(X(s*nw*.72),Y(ny+.03))}Q${pt(X(s*nw*.5),Y(ny-.04))} ${pt(X(s*nw*.24),Y(ny+.06))}" stroke="#5b2c20" stroke-width="2.3" fill="none" stroke-linecap="round" opacity=".8"/>`;
+     // boca
+     const sm=q.smile*(q.open?1.15:1.5),cy=my-sm,line=my+sm*.28;
+     if(q.smile>.05)for(const s of[-1,1])o+=`<path d="M${pt(X(s*nw*1.35),Y(ny-.02))}Q${pt(X(s*(mw*1.24)),Y(my-.32))} ${pt(X(s*mw*1.27),Y(my+.02))}" stroke="${S.d}" stroke-width="1.6" fill="none" opacity="${q.open?.5:.34}" stroke-linecap="round"/>`;
+     if(q.open){const op=q.open*1.2,L=X(-mw),Ri=X(mw),c=Y(cy),t=Y(my-.1),bo=Y(my+op*1.02);
+      o+=`<path d="M${pt(L-1,c)}C${pt(X(-mw*.5),t-4)} ${pt(X(-.1),t-4.5)} ${pt(X(0),t-3)}C${pt(X(.1),t-4.5)} ${pt(X(mw*.5),t-4)} ${pt(Ri+1,c)}C${pt(X(mw*.62),bo+7)} ${pt(X(-mw*.62),bo+7)} ${pt(L-1,c)}Z" fill="${S.lip}"/>`;
+      const inn=`M${pt(L+2,c+.6)}C${pt(X(-mw*.5),t)} ${pt(X(mw*.5),t)} ${pt(Ri-2,c+.6)}C${pt(X(mw*.58),bo+2)} ${pt(X(-mw*.58),bo+2)} ${pt(L+2,c+.6)}Z`;
+      o+=`<path d="${inn}" fill="#4a1517"/><path d="M${pt(L+4,c+1)}C${pt(X(-mw*.5),t+.6)} ${pt(X(mw*.5),t+.6)} ${pt(Ri-4,c+1)}C${pt(X(mw*.55),t+op*U*.86)} ${pt(X(-mw*.55),t+op*U*.86)} ${pt(L+4,c+1)}Z" fill="#fffaf2"/>`;
+      let te='';for(const u of[-.36,-.12,.12,.36])te+=`M${pt(X(u*mw*1.3),t+1.5)}l0 ${r1(op*U*.5)}`;o+=`<path d="${te}" stroke="#d9c8bb" stroke-width=".7" opacity=".7"/>`;
+     }else{
+      o+=`<path d="M${pt(X(-mw*.94),Y(cy))}C${pt(X(-mw*.45),Y(my-.13))} ${pt(X(-.12),Y(my-.15))} ${pt(X(0),Y(my-.11))}C${pt(X(.12),Y(my-.15))} ${pt(X(mw*.45),Y(my-.13))} ${pt(X(mw*.94),Y(cy))}C${pt(X(mw*.5),Y(line+.2))} ${pt(X(-mw*.5),Y(line+.2))} ${pt(X(-mw*.94),Y(cy))}Z" fill="${S.lip}"/>`;
+      o+=`<path d="M${pt(X(-mw),Y(cy-.01))}C${pt(X(-mw*.5),Y(line+.05))} ${pt(X(mw*.5),Y(line+.05))} ${pt(X(mw),Y(cy-.01))}" stroke="#6b2b25" stroke-width="2.1" fill="none" stroke-linecap="round"/><ellipse cx="${r1(X(-.05))}" cy="${r1(Y(line+.1))}" rx="9" ry="1.8" fill="#fff" opacity=".24"/>`;
+     }
+     // ojos
+     const ew=f.eyeW/2*1.16,eh=Math.max(.085,q.eyeH*.5+.03)*1.16;
+     for(const s of[-1,1]){const x=u=>X(s*ec+s*u),id=s>0?'eR':'eL';
+      const lid=`M${pt(x(-ew),Y(.035))}C${pt(x(-ew*.5),Y(-eh*1.35))} ${pt(x(ew*.45),Y(-eh*1.4))} ${pt(x(ew),Y(-.03))}`;
+      const shape=`${lid}C${pt(x(ew*.5),Y(eh*.98))} ${pt(x(-ew*.45),Y(eh*1.05))} ${pt(x(-ew),Y(.035))}Z`;
+      o+=`<clipPath id="${id}"><path d="${shape}"/></clipPath><path d="${shape}" fill="#fbf6f0"/><g clip-path="url(#${id})"><circle cx="${r1(x(0))}" cy="${r1(Y(-.012))}" r="5.5" fill="${q.iris}"/><circle cx="${r1(x(0))}" cy="${r1(Y(-.012))}" r="5.5" fill="none" stroke="#1a100a" stroke-width="1.3" opacity=".7"/><circle cx="${r1(x(0))}" cy="${r1(Y(-.012))}" r="2.5" fill="#120a07"/><path d="${lid}" stroke="#3b1f14" stroke-width="5" fill="none" opacity=".25"/></g><circle cx="${r1(x(0)-2)}" cy="${r1(Y(-.06))}" r="1.5" fill="#fff"/><path d="${lid}" stroke="#2a1610" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M${pt(x(-ew*.8),Y(-eh*1.05-.08))}Q${pt(x(0),Y(-eh*1.35-.13))} ${pt(x(ew*1.05),Y(-eh*.6-.07))}" stroke="${S.d}" stroke-width="1.4" fill="none" opacity=".65" stroke-linecap="round"/><path d="M${pt(x(-ew*.6),Y(eh*.95+.05))}Q${pt(x(0),Y(eh*1.3+.05))} ${pt(x(ew*.8),Y(eh*.7+.04))}" stroke="${S.d}" stroke-width="1.2" fill="none" opacity=".4" stroke-linecap="round"/>`;
+      // ceja
+      const th=q.brow*1.32/U,bi=f.gap/2-.07,bo=f.gap/2+f.eyeW+.17,by=f.browY+.02,bn=f.browIn-.05;
+      const bx=u=>X(s*u);
+      o+=`<path d="M${pt(bx(bi),Y(-bn+th*.42))}C${pt(bx(bi+.02),Y(-bn-th*.55))} ${pt(bx(bi+(bo-bi)*.45),Y(-by-th*.72))} ${pt(bx(bo),Y(-by+.19))}C${pt(bx(bi+(bo-bi)*.62),Y(-by+th*.3))} ${pt(bx(bi+(bo-bi)*.3),Y(-by+th*.62))} ${pt(bx(bi),Y(-bn+th*.42))}Z" fill="${q.bc}" opacity=".93"/>`;
+     }
+     o+=hair(q,f,hw,R,S,X,Y,F);
+     if(q.glasses){const gw=.5,y0=-.24,y1=.4;
+      for(const s of[-1,1]){const x=u=>X(s*(ec+.03)+s*u);const g=`M${pt(x(-gw*.84),Y(y0+.06))}Q${pt(x(0),Y(y0-.09))} ${pt(x(gw),Y(y0))}C${pt(x(gw*1.02),Y(y1*.7))} ${pt(x(gw*.5),Y(y1))} ${pt(x(0),Y(y1))}C${pt(x(-gw*.62),Y(y1))} ${pt(x(-gw*.9),Y(y1*.55))} ${pt(x(-gw*.84),Y(y0+.06))}Z`;
+       o+=`<path d="${g}" fill="url(#gl)" stroke="#8d949c" stroke-width="4.4" stroke-linejoin="round"/><path d="${g}" fill="none" stroke="#d3d9de" stroke-width="1" opacity=".8"/><path d="M${pt(x(-.28),Y(-.12))}L${pt(x(-.1),Y(-.14))}L${pt(x(-.26),Y(.16))}Z" fill="#fff" opacity=".22"/><path d="M${pt(x(gw),Y(y0+.06))}L${pt(X(s*hw*1.02),Y(y0+.1))}" stroke="#8d949c" stroke-width="4.5" stroke-linecap="round"/>`}
+      o+=`<path d="M${pt(X(-(ec+.03-gw*.84)),Y(y0+.1))}Q${pt(X(0),Y(y0-.06))} ${pt(X(ec+.03-gw*.84),Y(y0+.1))}" stroke="#8d949c" stroke-width="4.4" fill="none"/>`}
+     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><defs><linearGradient id="js" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stop-color="#ff9a3d"/><stop offset=".5" stop-color="#ff7417"/><stop offset="1" stop-color="#d94d06"/></linearGradient><linearGradient id="sk" x1="0" y1="0" x2="1" y2=".35"><stop offset="0" stop-color="${S.h}"/><stop offset=".4" stop-color="${S.b}"/><stop offset="1" stop-color="${S.s}"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a26"/><stop offset="1" stop-color="#6d5664"/></linearGradient><clipPath id="fc"><path d="${F}"/></clipPath><filter id="b1" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter><filter id="b2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter><filter id="b3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>${o}</svg>`;
     }
-    if (s === 5) return `<ellipse cx="92" cy="47" rx="9" ry="4" fill="#fff" opacity=".28"/>`;
-    const cap = `M75 67 Q74 40 100 40 Q126 40 125 67 Q118 53 100 53 Q82 53 75 67Z`;
-    if (s === 1) return `<path d="M76 62 Q78 44 100 44 Q122 44 124 62 Q112 52 100 52 Q88 52 76 62Z" fill="${hairC}" opacity=".7"/>`;
-    if (s === 2) return `<path d="M76 62 Q80 46 100 46 Q120 46 124 62 Q112 54 100 54 Q88 54 76 62Z" fill="${hairC}"/>`;
-    if (s === 4) return `<path d="${cap}" fill="${hairC}"/><rect x="74" y="54" width="52" height="7" rx="3.5" fill="#ff7a1a"/><rect x="74" y="54" width="52" height="2" rx="1" fill="#fff" opacity=".35"/>`;
-    return `<path d="${cap}" fill="${hairC}"/>`;
+    function jersey(c,nk){const t=c+16,n=nk+9;
+     const body=`M${pt(CX-n-3,t)}C${pt(CX-n-22,t+9)} ${pt(CX-92,t+10)} ${pt(CX-106,t+28)}C${pt(CX-114,t+40)} ${pt(CX-118,t+60)} ${pt(CX-120,t+110)}L${pt(CX+120,t+110)}C${pt(CX+118,t+60)} ${pt(CX+114,t+40)} ${pt(CX+106,t+28)}C${pt(CX+92,t+10)} ${pt(CX+n+22,t+9)} ${pt(CX+n+3,t)}C${pt(CX+n-6,t+28)} ${pt(CX-n+6,t+28)} ${pt(CX-n-3,t)}Z`;
+     return `<path d="${body}" fill="url(#js)"/><path d="M${pt(CX-n-3,t)}C${pt(CX-n+6,t+28)} ${pt(CX+n-6,t+28)} ${pt(CX+n+3,t)}" fill="none" stroke="#14171f" stroke-width="6" stroke-linecap="round"/><path d="M${pt(CX-n-9,t+3)}C${pt(CX-n+2,t+37)} ${pt(CX+n-2,t+37)} ${pt(CX+n+9,t+3)}" fill="none" stroke="#fff" stroke-width="2" opacity=".85" stroke-linecap="round"/><path d="M${pt(CX-84,t+110)}C${pt(CX-76,t+66)} ${pt(CX-80,t+40)} ${pt(CX-90,t+19)}M${pt(CX+84,t+110)}C${pt(CX+76,t+66)} ${pt(CX+80,t+40)} ${pt(CX+90,t+19)}" stroke="#a93a05" stroke-width="2.4" fill="none" opacity=".7"/>`}
+    function hair(q,f,hw,R,S,X,Y,F){
+     const st=q.style,[c,l,d]=q.hair,v=st.vol/U,side=st.long?.2:.08,sw=st.sweep||0;
+     const hl=u=>-1.0+Math.abs(u/hw)**3*.5; // línea de nacimiento del pelo
+     const pk=(st.peak||0)/U;
+     const out=[[-hw*1.0,side],[-hw*1.07,-.3],[-hw*1.05,-.85],[-hw*.84,-1.3-v*.45],[-hw*.42,-1.5-v*.9],[sw*.1,-1.56-v],[hw*.44,-1.5-v*.9],[hw*.85,-1.3-v*.45],[hw*1.05,-.85],[hw*1.07,-.3],[hw*1.0,side]];
+     const inn=[[hw*.93,side-.08],[hw*.9,-.42],[hw*.8,-.74],[hw*.5,-1.0],[hw*.2,-1.04],[0,-1.02+pk],[-hw*.2,-1.04],[-hw*.5,-1.0],[-hw*.8,-.74],[-hw*.9,-.42],[-hw*.93,side-.08]];
+     const px=a=>a.map(([x,y])=>[X(x),Y(y)]);
+     const cap=spline([...px(out)],false,1)+'L'+spline(px(inn),false,1).slice(1)+'Z';
+     let o='';
+     const drop=st.drop/U;
+     // sombra del flequillo sobre la frente
+     o+=`<g clip-path="url(#fc)"><path d="${spline(px(inn.map(([x,y])=>[x*.97,y+.1+Math.max(0,drop)*.9])),false,1)}L${pt(X(-hw),Y(-1.9))}L${pt(X(hw),Y(-1.9))}Z" fill="${S.d}" opacity=".34" filter="url(#b2)"/></g>`;
+     o+=`<path d="${cap}" fill="${c}"/>`;
+     // laterales más oscuros (degradado)
+     for(const s of[-1,1])o+=`<path d="M${pt(X(s*hw*1.0),Y(side))}C${pt(X(s*hw*1.1),Y(-.35))} ${pt(X(s*hw*1.08),Y(-.9))} ${pt(X(s*hw*.9),Y(-1.25))}C${pt(X(s*hw*.86),Y(-.9))} ${pt(X(s*hw*.9),Y(-.5))} ${pt(X(s*hw*.93),Y(side-.08))}Z" fill="${d}" opacity="${st.k==='crop'?.35:.6}"/>`;
+     const n=st.n,A=[];
+     const col=i=>[c,l,c,d,c][i%5];
+     for(let i=0;i<n;i++){const t=(i+.5)/n,u=(t*2-1),j=R()-.5;
+      if(st.k==='fringe'||st.k==='messy'||st.k==='side'){ // flequillo hacia abajo / de lado
+       const mess=st.k==='messy'?.2:st.k==='side'?.07:.06;
+       const rx=u*hw*.72-sw*.28,tx=u*hw*.9+sw*.24+j*mess*1.6,ty=hl(tx*.94)+drop*(st.k==='side'?1-Math.abs(u+sw*.3):1-.25*u*u)+j*mess;
+       A.push([1,lock(X(rx),Y(-1.5-v*.72*(1-u*u*.6)),X(Math.max(-hw*.97,Math.min(hw*.97,tx))),Y(ty),15,sw*9,col(i))]);
+       A.push([0,lock(X(u*hw*.7),Y(-1.28-v*.5),X(u*hw*.98+j*.08+sw*.05),Y(-1.5-v*(1-u*u)+.34*u**4-(st.k==='messy'?.07+R()*.08:.0)),14,-sw*6,i%3?c:l)]);
+       if(i%2)A.push([2,lock(X(rx),Y(-1.45-v*.6),X(tx*.96),Y(ty-.1),3.2,sw*9,l,.75)]);
+      }else if(st.k==='quiff'||st.k==='back'||st.k==='spike'){ // peinado hacia arriba / atrás
+       const up=st.k==='spike'?.16:.1,bx=u*hw*.8,by=hl(bx)+.02+Math.max(0,drop)*(1-u*u);
+       const tx=u*hw*.98+sw*.24*(1-Math.abs(u)*.85)+j*.08,ty=-1.52-v*(1-u*u*.9)+.3*u**4-up*R();
+       A.push([1,lock(X(bx),Y(by),X(tx),Y(ty),14,(st.k==='back'?u*-7:sw*-9),col(i))]);
+       A.push([0,lock(X(bx*1.02),Y(-1.2),X(tx*1.05),Y(ty-.04+R()*.05),13,sw*-6,c)]);
+       if(i%2===0)A.push([2,lock(X(bx),Y(by-.04),X(tx*.97),Y(ty+.1),3.4,(st.k==='back'?u*-7:sw*-9),l,.8)]);
+      }else{ // crop: muy corto, textura fina
+       const bx=u*hw*.84;A.push([1,lock(X(bx-sw*.12),Y(-1.38-v*.6*(1-u*u)),X(bx+sw*.16+j*.05),Y(hl(bx)+drop*(1-u*u*.6)+(1-Math.abs(u)*3>0?pk*(1-Math.abs(u)*3):0)+.03),9.5,sw*3,col(i))]);
+       A.push([0,lock(X(bx*.96),Y(-1.3),X(u*hw*.97+j*.05),Y(-1.53-v*(1-u*u)+.34*u**4-.03*R()),8.5,0,i%3?c:l)]);
+       A.push([2,lock(X(bx*.9),Y(-1.5-v*.5*(1-u*u)),X(bx*.96+sw*.1),Y(-1.2-v*.1),2.6,2,l,.55)]);
+      }}
+     A.sort((a,b)=>a[0]-b[0]);o+=A.map(a=>a[1]).join('');
+     // brillo
+     o+=`<path d="M${pt(X(-hw*.72),Y(-1.15-v*.3))}C${pt(X(-hw*.5),Y(-1.5-v*.55))} ${pt(X(-hw*.1),Y(-1.6-v*.6))} ${pt(X(hw*.25),Y(-1.52-v*.55))}" stroke="${l}" stroke-width="5" opacity=".28" fill="none" stroke-linecap="round" filter="url(#b2)"/>`;
+     // patillas en los peinados largos
+     if(st.long)for(const s of[-1,1])for(let k=0;k<2;k++)o+=lock(X(s*hw*(.92+k*.035)),Y(-.9),X(s*hw*(.94+k*.045)),Y(side+.1-k*.09),9,s*-4,k%2?c:d);
+     return o}
+    return { P, head };
+  })();
+  const normNombre = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim();
+  const clavePersona = (p) => { const n = normNombre(p.name); return RETRATOS.P[n] ? n : n.split(" ")[0]; };
+  // Jugador sin retrato todavía: silueta con la camiseta del equipo.
+  const SILUETA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><path d="M96 160h48v60H96z" fill="#39404f"/><path d="M0 330C4 250 20 226 84 212q36 30 72 0c64 14 80 38 84 118z" fill="#ff7a1a"/><path d="M84 212q36 30 72 0" fill="none" stroke="#14171f" stroke-width="6"/><path d="M120 34c36 0 52 26 50 66-2 46-24 84-50 84s-48-38-50-84c-2-40 14-66 50-66z" fill="#4a5263"/></svg>`;
+  const retratoCache = {};
+  function avatarSVG(p) {
+    const k = clavePersona(p);
+    const src = retratoCache[k] || (retratoCache[k] = "data:image/svg+xml," + encodeURIComponent(RETRATOS.P[k] ? RETRATOS.head(k) : SILUETA));
+    return `<img class="avatar-svg" src="${src}" alt="" draggable="false">`;
   }
-  // Personaje completo (0..200 x 0..300). bust = solo cabeza y hombros.
-  function avatarBody(p, { number, bust } = {}) {
-    const cfg = avatarCfg(p);
-    const skin = SKINS[cfg.skin], skinD = shade(skin, 0.86), hairC = HAIR_COLORS[cfg.hc];
-    const num = number ?? (p.number ?? "");
-    const jersey = "#ff7a1a", jerseyD = "#e0560a", trim = "#161922";
-    const legs = bust ? "" : `
-      <rect x="78" y="200" width="17" height="70" rx="8" fill="${skin}"/>
-      <rect x="105" y="200" width="17" height="70" rx="8" fill="${skin}"/>
-      <rect x="78" y="236" width="17" height="14" fill="#f4f5f8"/><rect x="105" y="236" width="17" height="14" fill="#f4f5f8"/>
-      <rect x="78" y="240" width="17" height="3" fill="${jersey}"/><rect x="105" y="240" width="17" height="3" fill="${jersey}"/>
-      <path d="M70 270 h27 a6 6 0 0 1 6 6 v8 h-36 a3 3 0 0 1 -3 -3z" fill="#f4f5f8"/><rect x="67" y="280" width="36" height="5" rx="2.5" fill="${jerseyD}"/>
-      <path d="M130 270 h-27 a6 6 0 0 0 -6 6 v8 h36 a3 3 0 0 0 3 -3z" fill="#f4f5f8" transform="translate(0 0)"/><rect x="97" y="280" width="36" height="5" rx="2.5" fill="${jerseyD}"/>
-      <path d="M70 176 H130 L135 224 H104 L100 208 L96 224 H65 Z" fill="${trim}"/>
-      <path d="M70 176 H75 L70 224 H65Z M130 176 H125 L130 224 H135Z" fill="${jersey}"/>`;
-    const armL = `<g class="av-arm av-arm-l"><path d="M66 121 L55 178" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M66 121 L61 149" stroke="${jersey}" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="54.5" cy="180" r="7.5" fill="${skin}"/></g>`;
-    const armR = `<g class="av-arm av-arm-r"><path d="M134 121 L145 178" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M134 121 L139 149" stroke="${jersey}" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="145.5" cy="180" r="7.5" fill="${skin}"/></g>`;
-    const torso = `
-      <path d="M64 120 Q66 108 84 106 L116 106 Q134 108 136 120 L139 188 Q100 197 61 188 Z" fill="${jersey}"/>
-      <path d="M84 106 Q100 124 116 106" fill="${skinD}"/>
-      <path d="M64 120 Q66 108 84 106 L88 108 Q72 112 70 124Z M136 120 Q134 108 116 106 L112 108 Q128 112 130 124Z" fill="${jerseyD}" opacity=".55"/>
-      <path d="M61 188 Q100 197 139 188 L139 183 Q100 192 61 183Z" fill="${trim}"/>
-      <text x="100" y="161" text-anchor="middle" font-family="'Barlow Condensed',Impact,sans-serif" font-weight="800" font-size="${String(num).length > 1 ? 37 : 42}" fill="#fff" stroke="${trim}" stroke-width="1.2" paint-order="stroke">${esc(num)}</text>`;
-    const photo = photoFor(p);
-    const pid = "ph" + (++photoSeq);
-    const head = photo ? `
-      <rect x="92" y="92" width="16" height="22" rx="6" fill="${skinD}"/>
-      <clipPath id="${pid}"><circle cx="100" cy="64" r="36"/></clipPath>
-      <circle cx="100" cy="64" r="38.5" fill="#fff"/>
-      <image href="${photo}" x="64" y="28" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#${pid})"/>` : `
-      <rect x="92" y="92" width="16" height="22" rx="6" fill="${skinD}"/>
-      ${hairSVG(cfg, hairC, "back")}
-      <circle cx="75" cy="73" r="5.5" fill="${skinD}"/><circle cx="125" cy="73" r="5.5" fill="${skinD}"/>
-      <ellipse cx="100" cy="70" rx="25" ry="28" fill="${skin}"/>
-      ${cfg.beard ? `<path d="M76 72 Q77 99 100 99 Q123 99 124 72 Q119 90 100 90 Q81 90 76 72Z" fill="${hairC}"/>` : ""}
-      <g class="av-eyes"><ellipse cx="91" cy="70" rx="2.7" ry="3.2" fill="#1b1410"/><ellipse cx="109" cy="70" rx="2.7" ry="3.2" fill="#1b1410"/></g>
-      <path d="M86 62 Q91 59.5 96 62 M104 62 Q109 59.5 114 62" stroke="${shade(hairC === "#1b1410" ? "#3a2a20" : hairC, 1)}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-      <path d="M92 82 Q100 89 108 82" stroke="#3a1d12" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-      ${hairSVG(cfg, hairC, "front")}`;
-    return { legs, torso, armL, armR, head };
-  }
-  function avatarSVG(p, opts = {}) {
-    const b = avatarBody(p, opts);
-    const vb = opts.bust ? "46 16 108 116" : "0 0 200 300";
-    return `<svg class="avatar-svg" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="av-body">${b.legs}${b.armL}${b.armR}${b.torso}${b.head}</g></svg>`;
-  }
+
+  /* ---------- Banderas ---------- */
+  const BANDERAS = {
+    es: `<svg viewBox="0 0 30 20" aria-label="España"><path fill="#c60b1e" d="M0 0h30v20H0z"/><path fill="#ffc400" d="M0 5h30v10H0z"/><path d="M8 7.6h4.4v3.2a2.2 2.2 0 0 1-4.4 0z" fill="#c60b1e" stroke="#8a5a00" stroke-width=".35"/><path d="M10.2 7.6v5.3M8 10h4.4" stroke="#ffc400" stroke-width=".5"/><path d="M8.3 7.3l.2-1.3.9.6.8-.9.8.9.9-.6.2 1.3z" fill="#c60b1e"/><path d="M6.9 7.6v5.2M13.5 7.6v5.2" stroke="#d8d8d8" stroke-width=".7"/></svg>`,
+    ar: `<svg viewBox="0 0 30 20" aria-label="Argentina"><path fill="#74acdf" d="M0 0h30v20H0z"/><path fill="#fff" d="M0 6.67h30v6.66H0z"/><g stroke="#f6b40e" stroke-width=".55"><path d="M15 7.1v5.8M12.1 10h5.8M12.95 7.95l4.1 4.1M17.05 7.95l-4.1 4.1"/></g><circle cx="15" cy="10" r="1.55" fill="#f6b40e" stroke="#85340a" stroke-width=".25"/></svg>`,
+  };
+  const NACION = { leo: "ar" };
+  function bandera(p) { return BANDERAS[NACION[clavePersona(p)] || "es"]; }
 
   /* ---------- Carta ---------- */
   function playerCard(p, rt, { big } = {}) {
@@ -1369,14 +1475,14 @@
               <div class="fc-ovr">${rt ? rt.ovr : "--"}</div>
               <div class="fc-pos">${esc(posAbbr(p))}</div>
               <div class="fc-sep"></div>
-              <img class="fc-crest" src="logo-chavalitros-trim.png" alt="">
+              <div class="fc-flag">${bandera(p)}</div>
               <div class="fc-num">${p.number !== undefined && p.number !== null ? "#" + esc(p.number) : ""}</div>
             </div>
-            <div class="fc-avatar">${avatarSVG(p, { bust: true })}</div>
+            <div class="fc-avatar">${avatarSVG(p)}</div>
             ${rt && rt.top ? `<div class="fc-crown" title="Mejor valoración del equipo">★</div>` : ""}
             <div class="fc-name">${esc(p.name.toUpperCase())}</div>
             <div class="fc-line"></div>
-            <div class="fc-stats">${a ? ["ANO", "REB", "PAS", "DEF", "TIR", "IMP"].map(cell).join("") : `<div class="fc-nodata">Sin partidos</div>`}</div>
+            <div class="fc-stats">${a ? ATTRS.map(t => cell(t.key)).join("") : `<div class="fc-nodata">Sin partidos</div>`}</div>
           </div>
         </div>
       </div>`;
@@ -1406,88 +1512,95 @@
     });
   }
 
-  /* ---------- Escenario con movimientos ---------- */
-  function stageSVG(p) {
-    const b = avatarBody(p, {});
+  /* ---------- Hexágono de atributos ---------- */
+  function radarSVG(rt) {
+    const cx = 180, cy = 158, R = 92;
+    const at = (i, r) => { const g = (-90 + i * 60) * Math.PI / 180; return [cx + Math.cos(g) * r, cy + Math.sin(g) * r]; };
+    const poly = (f) => ATTRS.map((_, i) => at(i, f(i)).map(n => n.toFixed(1)).join(",")).join(" ");
+    // Las valoraciones van de 52 a 96: el centro es 40 para que se noten las diferencias.
+    const rad = (v) => R * Math.max(0.08, Math.min(1, (v - 40) / 59));
+    const vals = ATTRS.map(t => rt.attrs[t.key]);
+    const labels = ATTRS.map((t, i) => {
+      const [x, y] = at(i, R + 16);
+      const anchor = i === 0 || i === 3 ? "middle" : i < 3 ? "start" : "end";
+      const y0 = i === 0 ? y - 30 : i === 3 ? y + 10 : y - 10;
+      return `<g text-anchor="${anchor}"><text class="rd-k" x="${x}" y="${y0}">${t.name} <tspan class="rd-v">${vals[i]}</tspan></text><text class="rd-r" x="${x}" y="${y0 + 16}">${t.fmt(rt.raw)}</text><text class="rd-u" x="${x}" y="${y0 + 28}">${t.unit}</text></g>`;
+    }).join("");
     return `
-    <svg class="stage-svg" viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="stFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2214"/><stop offset="1" stop-color="#1d1109"/></linearGradient>
-        <radialGradient id="stSpot" cx="50%" cy="0%" r="90%"><stop offset="0" stop-color="#ffd9a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffd9a8" stop-opacity="0"/></radialGradient>
-        <linearGradient id="stCone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2bd" stop-opacity=".30"/><stop offset="1" stop-color="#ffe2bd" stop-opacity="0"/></linearGradient>
-      </defs>
-      <rect width="360" height="300" fill="#0f121a"/>
-      <g opacity=".5">${Array.from({ length: 9 }, (_, i) => `<circle cx="${20 + i * 42}" cy="${30 + (i % 3) * 14}" r="${1 + (i % 2)}" fill="#ff9b4a" opacity="${0.3 + (i % 4) * 0.12}"/>`).join("")}</g>
-      <path d="M40 0 H320 L380 300 H-20Z" fill="url(#stCone)"/>
-      <rect x="0" y="262" width="360" height="38" fill="url(#stFloor)"/>
-      <ellipse cx="180" cy="270" rx="170" ry="26" fill="url(#stSpot)"/>
-      <path d="M0 262 H360" stroke="#ff7a1a" stroke-opacity=".55" stroke-width="2"/>
-      <path d="M30 286 H330 M60 276 H300" stroke="#fff" stroke-opacity=".07" stroke-width="1"/>
-      <g class="hoop">
-        <rect x="331" y="110" width="8" height="154" fill="#39404f"/>
-        <rect x="322" y="38" width="8" height="74" rx="3" fill="#dfe4ee"/><rect x="323.5" y="72" width="5" height="26" rx="2" fill="#ff7a1a"/>
-        <rect x="329" y="82" width="8" height="5" fill="#39404f"/>
-        <path d="M329 86 H330" stroke="#ff7a1a"/>
-        <g class="hoop-net" style="transform-origin:296px 86px"><path d="M277 88 L284 118 M287 90 L290 120 M297 90 L297 121 M307 90 L304 120 M317 88 L310 118 M281 100 H313 M285 112 H309" stroke="#f4f5f8" stroke-opacity=".75" stroke-width="1.4" fill="none"/></g>
-        <ellipse cx="297" cy="86" rx="21" ry="5" fill="none" stroke="#ff7a1a" stroke-width="3.5"/>
-      </g>
-      <ellipse class="stage-shadow" cx="110" cy="284" rx="34" ry="6" fill="#000" opacity=".45"/>
-      <g transform="translate(40 62.7) scale(.78)">
-        <g class="av-body">
-          ${b.legs}
-          ${b.armL}${b.armR}
-          ${b.torso}${b.head}
-          <g transform="translate(150 178)"><g class="av-ball-x"><g class="av-ball-y"><g class="av-ball">
-            <circle r="13.5" fill="#ff8a2b" stroke="#7a2e00" stroke-width="1.4"/>
-            <path d="M-13.5 0 H13.5 M0 -13.5 V13.5 M-9.5 -9.5 Q0 0 -9.5 9.5 M9.5 -9.5 Q0 0 9.5 9.5" stroke="#7a2e00" stroke-width="1.3" fill="none"/>
-          </g></g></g></g>
+      <svg class="radar" viewBox="0 0 360 322" role="img" aria-label="${ATTRS.map((t, i) => t.name + " " + vals[i]).join(", ")}">
+        <defs><linearGradient id="rdFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb04d"/><stop offset="1" stop-color="#f0401f"/></linearGradient></defs>
+        ${[1, 0.75, 0.5, 0.25].map((k, i) => `<polygon class="rd-grid ${i === 0 ? "out" : ""}" points="${poly(() => R * k)}"/>`).join("")}
+        ${ATTRS.map((_, i) => { const [x, y] = at(i, R); return `<line class="rd-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join("")}
+        <g class="rd-shape" style="transform-origin:${cx}px ${cy}px">
+          <polygon class="rd-area" points="${poly(i => rad(vals[i]))}"/>
+          ${vals.map((v, i) => { const [x, y] = at(i, rad(v)); return `<circle class="rd-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/>`; }).join("")}
         </g>
-      </g>
-      <g class="stage-fx"></g>
-    </svg>`;
+        ${labels}
+      </svg>`;
   }
-  const MOVES = [
-    { id: "dribble", label: "Regate", ms: 2600 },
-    { id: "shoot", label: "Tiro", ms: 2700 },
-    { id: "dunk", label: "Mate", ms: 2900 },
-    { id: "celebrate", label: "Celebrar", ms: 2600 },
-  ];
-  function confetti(host) {
-    const cols = ["#ff7a1a", "#ffcf5c", "#3987e5", "#d55181", "#19c38a", "#fff"];
-    for (let i = 0; i < 34; i++) {
-      const s = document.createElement("i");
-      s.className = "cf";
-      s.style.left = (30 + Math.random() * 40) + "%";
-      s.style.background = cols[i % cols.length];
-      s.style.setProperty("--dx", ((Math.random() - 0.5) * 220).toFixed(0) + "px");
-      s.style.setProperty("--dy", (120 + Math.random() * 120).toFixed(0) + "px");
-      s.style.setProperty("--rot", (Math.random() * 720 - 360).toFixed(0) + "deg");
-      s.style.animationDelay = (Math.random() * 0.25).toFixed(2) + "s";
-      host.appendChild(s);
-      setTimeout(() => s.remove(), 2200);
-    }
-  }
-  function mountStage(host, p) {
-    host.innerHTML = stageSVG(p);
-    let timer = null;
-    const svg = host.querySelector("svg");
-    const play = (id) => {
-      const mv = MOVES.find(m => m.id === id);
-      if (!mv) return;
-      clearTimeout(timer);
-      MOVES.forEach(m => svg.classList.remove("mv-" + m.id));
-      void svg.getBoundingClientRect();
-      svg.classList.add("mv-" + id);
-      host.closest(".pstage-wrap")?.querySelectorAll(".mv-btn").forEach(b => b.classList.toggle("on", b.dataset.mv === id));
-      if (id === "celebrate") confetti(host);
-      if (id === "shoot" || id === "dunk") setTimeout(() => { svg.classList.add("swish"); setTimeout(() => svg.classList.remove("swish"), 700); }, id === "shoot" ? 1900 : 1500);
-      timer = setTimeout(() => {
-        svg.classList.remove("mv-" + id);
-        host.closest(".pstage-wrap")?.querySelectorAll(".mv-btn").forEach(b => b.classList.remove("on"));
-      }, mv.ms);
+
+  /* ---------- Presentación del jugador ("caminante") ----------
+     La carta gira, se van viendo bandera, posición y valoración, el jugador
+     sale de entre el humo y la carta da la vuelta. Un toque salta al final. */
+  let cerrarPresentacion = () => {};
+  function presentarJugador(p, rt, { verFicha } = {}) {
+    cerrarPresentacion();
+    const tier = rt ? rt.tier : "bronze";
+    const ov = el(`
+      <div class="wk tier-${tier}" role="dialog" aria-label="${esc(p.name)}">
+        <div class="wk-beams">${Array.from({ length: 7 }, (_, i) => `<i style="--a:${-54 + i * 18}deg;--k:${i}"></i>`).join("")}</div>
+        <div class="wk-floor"></div>
+        <div class="wk-clues">
+          <div class="wk-flag">${bandera(p)}</div>
+          <div class="wk-pos">${esc(p.position || "Jugador")}</div>
+          <div class="wk-ovr">${rt ? rt.ovr : "--"}</div>
+        </div>
+        <div class="wk-player"><div class="wk-step">${avatarSVG(p)}</div></div>
+        <div class="wk-smoke"><i></i><i></i><i></i><i></i></div>
+        <div class="wk-cardbox"><div class="wk-card">
+          <div class="wk-front">${playerCard(p, rt, { big: true })}</div>
+          <div class="wk-back"><div class="wk-back-in"><img src="logo-chavalitros-trim.png" alt=""></div></div>
+        </div></div>
+        <div class="wk-flash"></div>
+        <div class="wk-sparks"></div>
+        <div class="wk-actions">
+          ${verFicha ? `<button type="button" class="btn btn-primary" data-ficha>Ver sus estadísticas</button>` : ""}
+          <button type="button" class="btn btn-ghost" data-cerrar>Cerrar</button>
+        </div>
+      </div>`);
+    const timers = [];
+    const onKey = (e) => { if (e.key === "Escape") cerrarPresentacion(); };
+    cerrarPresentacion = () => {
+      timers.forEach(clearTimeout);
+      document.removeEventListener("keydown", onKey);
+      document.body.classList.remove("wk-open");
+      ov.remove();
+      cerrarPresentacion = () => {};
     };
-    host.addEventListener("click", () => play(MOVES[Math.floor(Math.random() * MOVES.length)].id));
-    return play;
+    const chispas = () => {
+      const host = ov.querySelector(".wk-sparks");
+      const cols = ["#ff7a1a", "#ffcf5c", "#fff", "#ff4d2e"];
+      for (let i = 0; i < 46; i++) {
+        const s = document.createElement("i"), ang = Math.random() * Math.PI * 2, d = 130 + Math.random() * 260;
+        s.style.cssText = `background:${cols[i % 4]};--dx:${(Math.cos(ang) * d).toFixed(0)}px;--dy:${(Math.sin(ang) * d).toFixed(0)}px;animation-delay:${(Math.random() * 0.15).toFixed(2)}s`;
+        host.appendChild(s);
+      }
+    };
+    let fase = 0;
+    const pasar = (n) => { fase = n; ov.dataset.fase = n; if (n === 4) chispas(); if (n === 5) initCardTilt(ov); };
+    const saltar = () => { timers.forEach(clearTimeout); ov.classList.add("directo"); pasar(5); };
+    ov.addEventListener("click", (e) => {
+      if (fase < 5) { saltar(); return; }
+      if (e.target.closest("[data-ficha]")) { cerrarPresentacion(); verFicha(); return; }
+      if (e.target.closest("[data-cerrar]") || !e.target.closest(".fcard-wrap")) cerrarPresentacion();
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.classList.add("wk-open");
+    document.body.appendChild(ov);
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { saltar(); return; }
+    // 1 gira la carta · 2 pistas · 3 sale el jugador · 4 la carta da la vuelta · 5 fin
+    pasar(1);
+    [[2, 1000], [3, 2900], [4, 4700], [5, 5900]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
   }
 
   /* ---------- Vista: Plantilla en cartas ---------- */
@@ -1527,7 +1640,7 @@
       sorted.forEach((p, i) => {
         const w = el(playerCard(p, ratings[p.id]));
         w.style.setProperty("--d", (i * 60) + "ms");
-        w.addEventListener("click", () => go("/player/" + p.id));
+        w.addEventListener("click", () => presentarJugador(p, ratings[p.id], { verFicha: () => go("/player/" + p.id) }));
         grid.appendChild(w);
       });
       view.appendChild(grid);
@@ -1539,7 +1652,7 @@
         const rt = ratings[p.id];
         card.appendChild(el(`
           <a class="roster-item" href="#/player/${p.id}">
-            <div class="ri-av">${avatarSVG(p, { bust: true })}</div>
+            <div class="ri-av">${avatarSVG(p)}</div>
             <div class="info">
               <div class="nm">${esc(p.name)} <small class="ri-num">#${esc(p.number ?? "-")}</small></div>
               <div class="pos">${esc(p.position || "Jugador")}</div>
@@ -1551,43 +1664,6 @@
       view.appendChild(card);
     }
   });
-
-  /* ---------- Editor de avatar (en el formulario de jugador) ---------- */
-  function avatarEditorHTML(existing) {
-    const cfg = avatarCfg(existing || { id: "nuevo" });
-    return `
-      <div class="field">
-        <label>Avatar</label>
-        <div class="av-editor">
-          <div class="av-prev" id="af-prev"></div>
-          <div class="av-opts">
-            <div class="av-row" id="af-skin">${SKINS.map((c, i) => `<button type="button" class="sw ${cfg.skin === i ? "on" : ""}" data-v="${i}" style="background:${c}" aria-label="Piel ${i + 1}"></button>`).join("")}</div>
-            <div class="av-row" id="af-hc">${HAIR_COLORS.map((c, i) => `<button type="button" class="sw ${cfg.hc === i ? "on" : ""}" data-v="${i}" style="background:${c}" aria-label="Pelo ${i + 1}"></button>`).join("")}</div>
-            <div class="av-row" id="af-style">${HAIR_STYLES.map((n, i) => `<button type="button" class="chip ${cfg.style === i ? "on" : ""}" data-v="${i}">${n}</button>`).join("")}</div>
-            <div class="av-row"><button type="button" class="chip ${cfg.beard ? "on" : ""}" id="af-beard">Barba</button></div>
-          </div>
-        </div>
-      </div>`;
-  }
-  function mountAvatarEditor(root, existing) {
-    const cur = { ...avatarCfg(existing || { id: "nuevo" }) };
-    const prev = root.querySelector("#af-prev");
-    const draw = () => {
-      const num = root.querySelector("#pf-number")?.value;
-      prev.innerHTML = avatarSVG({ id: existing ? existing.id : "nuevo", name: "x", number: num === "" ? undefined : num, avatar: cur }, { bust: true, number: num });
-    };
-    const bind = (sel, key) => root.querySelectorAll(sel + " [data-v]").forEach(b => b.addEventListener("click", () => {
-      cur[key] = Number(b.dataset.v);
-      root.querySelectorAll(sel + " [data-v]").forEach(x => x.classList.toggle("on", x === b));
-      draw();
-    }));
-    bind("#af-skin", "skin"); bind("#af-hc", "hc"); bind("#af-style", "style");
-    root.querySelector("#af-beard").addEventListener("click", (e) => { cur.beard = !cur.beard; e.currentTarget.classList.toggle("on", cur.beard); draw(); });
-    root.querySelector("#pf-number")?.addEventListener("input", draw);
-    draw();
-    return () => ({ ...cur });
-  }
-
 
   // "MORATALAZ P3c/ VALDEBERNARDO, 2 28030, Madrid" -> pista y calle en dos líneas
   function formatCampo(campo) {
@@ -2276,12 +2352,10 @@
           ${["", "Base", "Escolta", "Alero", "Ala-pívot", "Pívot"].map(p => `<option value="${p}" ${existing && existing.position === p ? "selected" : ""}>${p || "Sin especificar"}</option>`).join("")}
         </select>
       </div>
-      ${avatarEditorHTML(existing)}
       <button class="btn btn-primary btn-block" id="pf-save">${existing ? "Guardar cambios" : "Añadir jugador"}</button>
     `, {
       onMount(root) {
         root.querySelector("#pf-name").focus();
-        const getAvatar = mountAvatarEditor(root, existing);
         root.querySelector("#pf-save").addEventListener("click", () => {
           const name = root.querySelector("#pf-name").value.trim();
           if (!name) { toast("Escribe un nombre"); return; }
@@ -2291,9 +2365,8 @@
             existing.name = name;
             existing.number = number === "" ? undefined : parseInt(number, 10);
             existing.position = position;
-            existing.avatar = getAvatar();
           } else {
-            DB.players.push({ id: uid(), name, number: number === "" ? undefined : parseInt(number, 10), position, avatar: getAvatar(), createdAt: Date.now() });
+            DB.players.push({ id: uid(), name, number: number === "" ? undefined : parseInt(number, 10), position, createdAt: Date.now() });
           }
           saveDB();
           closeModal();
@@ -2332,29 +2405,11 @@
 
     const ratings = computeRatings();
     const rt = ratings[player.id];
-    const stageWrap = el(`<div class="pstage-wrap"><div class="pstage"></div><div class="mv-row">${MOVES.map(m => `<button type="button" class="mv-btn" data-mv="${m.id}">${m.label}</button>`).join("")}</div><div class="pstage-hint">Toca al jugador o elige un movimiento</div></div>`);
-    view.appendChild(stageWrap);
-    const playMove = mountStage(stageWrap.querySelector(".pstage"), player);
-    stageWrap.querySelectorAll(".mv-btn").forEach(b => b.addEventListener("click", () => playMove(b.dataset.mv)));
-    setTimeout(() => playMove("celebrate"), 450);
-
     const cardHero = el(`<div class="card-hero">${playerCard(player, rt, { big: true })}</div>`);
     view.appendChild(cardHero);
     initCardTilt(cardHero);
-    if (rt) {
-      const bars = el(`<div class="card attr-card"><div class="attr-title">Atributos <small>vs. el resto de la plantilla</small></div></div>`);
-      ATTRS.forEach((at, i) => {
-        const v = rt.attrs[at.key];
-        bars.appendChild(el(`
-          <div class="attr-row">
-            <div class="attr-k"><b>${at.key}</b><span>${at.name}</span></div>
-            <div class="attr-bar"><i style="--w:${v}%;--d:${i * 70}ms"></i></div>
-            <div class="attr-v tabular">${v}</div>
-            <div class="attr-raw">${at.fmt(rt.raw)} <small>${at.unit}</small></div>
-          </div>`));
-      });
-      view.appendChild(bars);
-    }
+    cardHero.querySelector(".fcard-wrap").addEventListener("click", () => presentarJugador(player, rt));
+    if (rt) view.appendChild(el(`<div class="card radar-card"><div class="attr-title">Atributos <small>comparado con el resto de la plantilla</small></div>${radarSVG(rt)}</div>`));
 
     const pmStats = seasonPMStats(player.id);
     const minAvg = seasonMinAvg(player.id);
@@ -2642,7 +2697,7 @@
         const pod = el(`
           <div class="pod p${i + 1}" style="--d:${i === 0 ? 260 : i === 1 ? 120 : 380}ms">
             ${i === 0 ? `<div class="pod-crown">★</div>` : ""}
-            <div class="pod-av">${avatarSVG(d.player, { bust: true })}</div>
+            <div class="pod-av">${avatarSVG(d.player)}</div>
             <div class="pod-nm">${esc(shortName(d.player.name))}</div>
             <div class="pod-val tabular">${metric.fmt(d.avgVal)}</div>
             <div class="pod-base"><span>${i + 1}</span></div>
