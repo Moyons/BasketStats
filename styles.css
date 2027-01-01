@@ -63,50 +63,42 @@ body { min-height: 100%; }
 html { background: var(--page); overscroll-behavior-y: none; }
 body {
   margin: 0;
-  /* Fondo directamente en body (sin capas fijas ni z-index): es la forma
-     más básica y compatible que hay en CSS, para evitar los líos de
-     renderizado que daban position:fixed + z-index en algunos móviles. */
-  background-color: var(--page);
-  /* El mesh de color queda fijo (posición "at" horneada en cada gradiente,
-     sin animar) — lo único que se mueve es el balón, paseándose por la
-     esquina inferior derecha vía background-position. */
-  background-image:
-    radial-gradient(circle 38vmin at 20% 20%, rgba(255,122,26,0.15), transparent 100%),
-    radial-gradient(circle 34vmin at 80% 10%, rgba(57,135,229,0.12), transparent 100%),
-    radial-gradient(circle 32vmin at 12% 80%, rgba(213,81,129,0.10), transparent 100%),
-    radial-gradient(circle 33vmin at 85% 85%, rgba(255,176,32,0.11), transparent 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='rgba(255,170,90,0.22)' stroke-width='0.4'/%3E%3Cpath d='M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8' fill='none' stroke='rgba(255,170,90,0.22)' stroke-width='0.4'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1.2px, transparent 1.2px, transparent 56px);
-  background-position: 0 0, 0 0, 0 0, 0 0, 88% 82%, 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-  background-size: auto, auto, auto, auto, 40vmin, auto;
-  /* fixed: ligado al viewport, no a la altura total de la página, para que
-     el mesh y el balón se vean igual sin importar lo larga que sea la
-     página (calendario, temporada...). */
-  background-attachment: fixed, fixed, fixed, fixed, fixed, scroll;
-  animation: ballDrift 24s ease-in-out infinite;
   color: var(--text-primary);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
-/* El balón recorre casi toda la pantalla (sobre todo la mitad
-   inferior); el mesh de color se queda quieto. */
+/* Fondo en dos capas fijas propias: la malla de color no se mueve nunca y el
+   balón se mueve solo con transform. Así la gráfica las pinta una vez y el
+   scroll no tiene que repintar la pantalla en cada fotograma. */
+body::before, body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; }
+body::before {
+  inset: 0; height: 100lvh;
+  background-image:
+    radial-gradient(circle 38vmin at 20% 20%, rgba(255,122,26,0.15), transparent 100%),
+    radial-gradient(circle 34vmin at 80% 10%, rgba(57,135,229,0.12), transparent 100%),
+    radial-gradient(circle 32vmin at 12% 80%, rgba(213,81,129,0.10), transparent 100%),
+    radial-gradient(circle 33vmin at 85% 85%, rgba(255,176,32,0.11), transparent 100%),
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1.2px, transparent 1.2px, transparent 56px);
+  transform: translateZ(0);
+}
+body::after {
+  left: 0; top: 0; width: 40vmin; height: 40vmin;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='rgba(255,170,90,0.22)' stroke-width='0.4'/%3E%3Cpath d='M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8' fill='none' stroke='rgba(255,170,90,0.22)' stroke-width='0.4'/%3E%3C/svg%3E") center / contain no-repeat;
+  will-change: transform;
+  animation: ballDrift 24s ease-in-out infinite;
+}
 @keyframes ballDrift {
-  0%   { background-position: 0 0, 0 0, 0 0, 0 0, 88% 82%, 0 0; }
-  18%  { background-position: 0 0, 0 0, 0 0, 0 0, 58% 55%, 0 0; }
-  36%  { background-position: 0 0, 0 0, 0 0, 0 0, 20% 88%, 0 0; }
-  54%  { background-position: 0 0, 0 0, 0 0, 0 0, 8%  62%, 0 0; }
-  72%  { background-position: 0 0, 0 0, 0 0, 0 0, 42% 95%, 0 0; }
-  90%  { background-position: 0 0, 0 0, 0 0, 0 0, 75% 68%, 0 0; }
-  100% { background-position: 0 0, 0 0, 0 0, 0 0, 88% 82%, 0 0; }
+  0%, 100% { transform: translate3d(calc(88vw - 35vmin), calc(82vh - 33vmin), 0); }
+  18%  { transform: translate3d(calc(58vw - 23vmin), calc(55vh - 22vmin), 0); }
+  36%  { transform: translate3d(calc(20vw - 8vmin), calc(88vh - 35vmin), 0); }
+  54%  { transform: translate3d(calc(8vw - 3vmin), calc(62vh - 25vmin), 0); }
+  72%  { transform: translate3d(calc(42vw - 17vmin), calc(95vh - 38vmin), 0); }
+  90%  { transform: translate3d(calc(75vw - 30vmin), calc(68vh - 27vmin), 0); }
 }
-@media (prefers-reduced-motion: reduce) {
-  body { animation: none; }
-}
-/* Pantalla de añadir estadísticas en partido en vivo: se toca rápido y
-   sin parar, así que el balón botando de fondo se queda quieto. */
-body.statpad-open { animation: none; }
+/* Partido en vivo: se toca rápido y sin parar, el balón se queda quieto.
+   Con la presentación de un jugador encima tampoco hace falta moverlo. */
+body.statpad-open::after, body.wk-open::after { animation-play-state: paused; }
 
 h1, h2, h3, .display {
   font-family: "Barlow Condensed", "Inter", system-ui, sans-serif;
@@ -144,8 +136,7 @@ a { color: inherit; text-decoration: none; }
   height: calc(var(--tabbar-h) + var(--safe-b));
   padding-bottom: var(--safe-b);
   display: flex;
-  background: rgba(14,16,22,0.85);
-  backdrop-filter: blur(20px) saturate(160%);
+  background: rgba(14,16,22,0.97);
   border-top: 1px solid var(--border);
   box-shadow: 0 -8px 24px rgba(0,0,0,0.25);
   z-index: 40;
@@ -1273,7 +1264,8 @@ table.standings tbody tr { cursor: pointer; }
 .fc-shine::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at var(--mx) var(--my), rgba(255,255,255,.6), transparent 45%); mix-blend-mode: soft-light; }
 .tilting .fc-shine::before { opacity: 1; }
 .fc-shine::after { content: ""; position: absolute; top: -20%; bottom: -20%; width: 40%; left: -60%; transform: skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.38), transparent); animation: cardSweep 5.5s 1.2s infinite ease-in-out; }
-@keyframes cardSweep { 0% { left: -60%; } 22%, 100% { left: 130%; } }
+@keyframes cardSweep { 0% { transform: skewX(-18deg); } 22%, 100% { transform: translateX(475%) skewX(-18deg); } }
+.fcard-wrap:not(.big) .fc-shine::after { display: none; }
 .tier-elite .fc-shine::before { background: conic-gradient(from 200deg at var(--mx) var(--my), #ff5fd2, #ffd95f, #5fffb0, #5fd2ff, #b48bff, #ff5fd2); mix-blend-mode: color-dodge; opacity: .12; }
 .tier-elite.tilting .fc-shine::before { opacity: .42; }
 
@@ -1282,12 +1274,13 @@ table.standings tbody tr { cursor: pointer; }
 .fc-pos { font: 700 8.6cqw/1 "Barlow Condensed", sans-serif; letter-spacing: .08em; margin-top: 1.5cqw; }
 .fc-sep { height: .7cqw; width: 13cqw; background: currentColor; opacity: .4; margin: 3.2cqw auto; }
 .fc-flag { width: 15cqw; margin: 0 auto; }
-.fc-flag svg { display: block; width: 100%; border-radius: 1cqw; box-shadow: 0 .4cqw 1.6cqw rgba(0,0,0,.45); }
+.fc-flag img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: .8cqw; box-shadow: 0 .4cqw 1.6cqw rgba(0,0,0,.45); }
 .fc-num { font: 800 8cqw/1 "Barlow Condensed", sans-serif; margin-top: 2cqw; opacity: .85; }
 .fc-avatar { position: absolute; right: 3cqw; top: 7cqw; width: 62cqw; height: 66cqw; z-index: 1; }
 .fc-avatar { -webkit-mask-image: linear-gradient(#000 90%, transparent 100%); mask-image: linear-gradient(#000 90%, transparent 100%); }
-.fc-avatar .avatar-svg { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 1cqw 2cqw rgba(0,0,0,.35)); }
+.fc-avatar .avatar-svg { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
 .fc-crown { position: absolute; right: 8cqw; top: 6cqw; z-index: 3; font-size: 9cqw; color: #ffe27a; text-shadow: 0 0 2cqw rgba(255,210,80,.9); animation: crownPulse 2.4s ease-in-out infinite; }
+.fcard-wrap:not(.big) .fc-crown { animation: none; }
 @keyframes crownPulse { 50% { transform: scale(1.2) rotate(8deg); } }
 .fc-name { position: absolute; left: 0; right: 0; top: 75cqw; padding: 0 9cqw; text-align: center; font: 800 11.5cqw/1 "Barlow Condensed", sans-serif; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; }
 .fc-line { position: absolute; left: 13cqw; right: 13cqw; top: 89cqw; height: .8cqw; background: currentColor; opacity: .35; border-radius: 1cqw; }
@@ -1344,7 +1337,7 @@ body.wk-open { overflow: hidden; }
 .wk-clues { left: 0; right: 0; top: 50%; height: 0; pointer-events: none; }
 .wk-clues > * { position: absolute; left: 50%; top: 0; opacity: 0; transform: translate(-50%, -50%); }
 .wk-flag { width: min(58vw, 270px); }
-.wk-flag svg { display: block; width: 100%; border-radius: 8px; box-shadow: 0 0 60px color-mix(in srgb, var(--glow) 70%, transparent); }
+.wk-flag img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; box-shadow: 0 0 60px color-mix(in srgb, var(--glow) 70%, transparent); }
 .wk-pos { font: 800 min(21vw, 104px)/1 "Barlow Condensed", Impact, sans-serif; color: #fff; text-transform: uppercase; text-shadow: 0 0 40px var(--glow); }
 .wk-ovr { font: 800 min(58vw, 270px)/.85 "Barlow Condensed", Impact, sans-serif; color: #fff; text-shadow: 0 0 50px var(--glow); }
 .wk[data-fase="2"] .wk-flag { animation: wkClue .68s 0s both; }
@@ -1407,7 +1400,7 @@ body.wk-open { overflow: hidden; }
 @keyframes podIn { from { opacity: 0; transform: translateY(34px) scale(.9); } to { opacity: 1; transform: none; } }
 .pod.p1 { --ring: var(--gold); --h: 66px; } .pod.p2 { --ring: var(--silver); --h: 48px; } .pod.p3 { --ring: var(--bronze); --h: 36px; }
 .pod-av { width: 66px; height: 66px; margin: 0 auto; border-radius: 50%; background: radial-gradient(circle at 50% 30%, var(--surface-3), var(--surface-1)); border: 3px solid var(--ring); overflow: hidden; box-shadow: 0 8px 18px rgba(0,0,0,.45), 0 0 0 0 var(--ring); }
-.pod.p1 .pod-av { width: 84px; height: 84px; animation: ringPulse 2.6s ease-in-out infinite; }
+.pod.p1 .pod-av { width: 84px; height: 84px; animation: ringPulse 2.6s ease-in-out 2; }
 @keyframes ringPulse { 50% { box-shadow: 0 8px 18px rgba(0,0,0,.45), 0 0 0 6px rgba(255,207,92,.18); } }
 .pod-av img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 30%; }
 .pod-crown { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); color: var(--gold); font-size: 20px; text-shadow: 0 0 10px rgba(255,207,92,.8); animation: crownPulse 2.4s ease-in-out infinite; }
