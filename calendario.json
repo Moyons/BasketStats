@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-27T18:29:55.973Z",
+  "actualizado": "2027-01-01T17:45:55.704Z",
   "equipo": "CHAVALITROS",
   "fuente": "https://www.fbm.es/es/horarios-y-resultados",
   "clasificacion": [
@@ -766,6 +766,15 @@
     },
     {
       "jornada": "Jornada 9",
+      "fecha": "2027-01-10T12:45",
+      "local": "MDA",
+      "visitante": "TROPICALEROS",
+      "puntosLocal": null,
+      "puntosVisitante": null,
+      "jugado": false
+    },
+    {
+      "jornada": "Jornada 9",
       "fecha": "2027-01-10T14:00",
       "local": "NABUCO TD",
       "visitante": "RIF",
@@ -1354,15 +1363,6 @@
       "fecha": "2027-05-09T14:00",
       "local": "TROPICALEROS",
       "visitante": "VALLEKAS BASKET",
-      "puntosLocal": null,
-      "puntosVisitante": null,
-      "jugado": false
-    },
-    {
-      "jornada": "Jornada 9",
-      "fecha": "2027-12-10T12:45",
-      "local": "MDA",
-      "visitante": "TROPICALEROS",
       "puntosLocal": null,
       "puntosVisitante": null,
       "jugado": false
