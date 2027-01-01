@@ -1511,11 +1511,9 @@
   }
 
   // La misma cara, encuadrada para los círculos (lista, podio, protagonista).
-  // Estos aún llevan la foto antigua, que tiene la cabeza más pequeña.
-  const FOTO_ANTIGUA = new Set(["saiz", "oscar", "kike", "galdeano", "oriol", "romo", "victor"]);
   function caraAvatar(p) {
-    const k = clavePersona(p), f = (window.BS_FOTOS || {})[k];
-    return f ? `<img class="cara${FOTO_ANTIGUA.has(k) ? " antigua" : ""}" src="${f}" alt="" draggable="false">` : avatarSVG(p);
+    const f = (window.BS_FOTOS || {})[clavePersona(p)];
+    return f ? `<img class="cara" src="${f}" alt="" draggable="false">` : avatarSVG(p);
   }
 
   /* ---------- Banderas ---------- */
