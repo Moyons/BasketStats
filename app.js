@@ -1234,12 +1234,18 @@
     const a = p.avatar || {};
     const h = hashStr(p.id || p.name || "x");
     return {
-      skin: a.skin ?? h % 5,
+      skin: a.skin ?? (photoFor(p) ? (PHOTO_SKIN[normNombre(p.name)] ?? 1) : h % 5),
       style: a.style ?? (h >>> 3) % 6,
       hc: a.hc ?? (h >>> 6) % 6,
       beard: a.beard ?? ((h >>> 9) % 4 === 0),
     };
   }
+  // Foto del jugador (si hay): la de la plantilla, por nombre sin acentos.
+  const normNombre = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+  function photoFor(p) { return p.photo || (window.BS_PHOTOS || {})[normNombre(p.name)] || null; }
+  let photoSeq = 0;
+  // Tono de piel del cuerpo cuando el jugador tiene foto (0 más claro ... 4 más oscuro).
+  const PHOTO_SKIN = { leo: 0, samu: 1, pedro: 0, oriol: 0, alex: 0, kike: 2 };
   function posAbbr(p) { return POS_ABBR[p.position] || "JUG"; }
 
   // Valoraciones de todos los jugadores con partidos jugados.
@@ -1324,7 +1330,13 @@
       <path d="M64 120 Q66 108 84 106 L88 108 Q72 112 70 124Z M136 120 Q134 108 116 106 L112 108 Q128 112 130 124Z" fill="${jerseyD}" opacity=".55"/>
       <path d="M61 188 Q100 197 139 188 L139 183 Q100 192 61 183Z" fill="${trim}"/>
       <text x="100" y="161" text-anchor="middle" font-family="'Barlow Condensed',Impact,sans-serif" font-weight="800" font-size="${String(num).length > 1 ? 37 : 42}" fill="#fff" stroke="${trim}" stroke-width="1.2" paint-order="stroke">${esc(num)}</text>`;
-    const head = `
+    const photo = photoFor(p);
+    const pid = "ph" + (++photoSeq);
+    const head = photo ? `
+      <rect x="92" y="92" width="16" height="22" rx="6" fill="${skinD}"/>
+      <clipPath id="${pid}"><circle cx="100" cy="64" r="36"/></clipPath>
+      <circle cx="100" cy="64" r="38.5" fill="#fff"/>
+      <image href="${photo}" x="64" y="28" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#${pid})"/>` : `
       <rect x="92" y="92" width="16" height="22" rx="6" fill="${skinD}"/>
       ${hairSVG(cfg, hairC, "back")}
       <circle cx="75" cy="73" r="5.5" fill="${skinD}"/><circle cx="125" cy="73" r="5.5" fill="${skinD}"/>
