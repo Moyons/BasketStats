@@ -1,12 +1,12 @@
 {
-  "name": "BasketStats",
-  "short_name": "BasketStats",
+  "name": "Chavalitros",
+  "short_name": "Chavalitros",
   "description": "Estadísticas de baloncesto en directo para tu equipo",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0d0f14",
-  "theme_color": "#0d0f14",
+  "background_color": "#100e0c",
+  "theme_color": "#100e0c",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

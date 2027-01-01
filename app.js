@@ -768,7 +768,7 @@
     view.appendChild(el(`
       <div class="pagehead">
         <div>
-          <h1>${esc(DB.team.name)}</h1>
+          <h1>Partidos</h1>
           <div class="sub">${games.length} partido${games.length === 1 ? "" : "s"} registrado${games.length === 1 ? "" : "s"}</div>
         </div>
         <button class="iconbtn" id="new-game-btn"><svg viewBox="0 0 24 24">${ICONS.plus}</svg></button>
@@ -776,17 +776,32 @@
     `));
 
     if (decided.length > 0) {
+      const ultimos = decided.slice(0, 5).reverse();
       view.appendChild(el(`
-        <div class="hero-record">
-          <div class="hero-crest"><img src="logo-chavalitros-trim.png" alt="${esc(DB.team.name)}"></div>
-          <div class="hero-stats">
-            <div class="hero-wl">
-              <span class="w">${wins}V</span><span class="sep">·</span><span class="l">${losses}D</span>${draws ? `<span class="sep">·</span><span class="d">${draws}E</span>` : ""}
-            </div>
-            <div class="hero-form">${decided.slice(0, 5).reverse().map(g => { const w = teamScore(g) > g.oppScore, l = teamScore(g) < g.oppScore; return `<i class="${w ? "w" : l ? "l" : "d"}" title="${esc(g.opponent || "")}">${w ? "V" : l ? "D" : "E"}</i>`; }).join("")}<span class="hero-streak">${streakText(decided)}</span></div>
+        <div class="etiqueta">
+          <div class="eti-logo"><img src="logo-chavalitros-trim.png" alt="${esc(DB.team.name)}"></div>
+          <div class="eti-stars" role="img" aria-label="Últimos partidos: ${ultimos.map(g => teamScore(g) > g.oppScore ? "victoria" : teamScore(g) < g.oppScore ? "derrota" : "empate").join(", ")}">${Array.from({ length: 5 }, (_, n) => { const g = ultimos[n]; return `<svg viewBox="0 0 24 24" style="--n:${n}" class="${!g ? "nada" : teamScore(g) > g.oppScore ? "w" : ""}"><path d="M12 2.2l2.9 6.5 7 .7-5.300 4.700 1.600 6.900L12 17.400l-6.200 3.600 1.600-6.900L2.100 9.400l7-.7z"/></svg>`; }).join("")}</div>
+          <div class="eti-pie">Estrella llena, partido ganado${streakText(decided) ? " · " + streakText(decided) : ""}</div>
+          <div class="eti-nums">
+            <div><b>${wins}-${losses}${draws ? "-" + draws : ""}</b><span>balance</span></div>
+            <div><b data-puesto>–</b><span>en la liga</span></div>
+            <div><b>${fmtAvg(decided.reduce((t, g) => t + teamScore(g), 0) / decided.length)}</b><span>puntos por partido</span></div>
           </div>
         </div>
       `));
+      const hueco = el(`<div class="prox-hueco"></div>`);
+      view.appendChild(hueco);
+      cargarLiga().then(c => {
+        if (!hueco.isConnected) return;
+        const yo = (c.clasificacion || []).find(e => e.nombre.toUpperCase() === (c.equipo || "").toUpperCase());
+        if (yo) view.querySelector("[data-puesto]").textContent = yo.puesto + "º";
+        const prox = proximoPartido(c);
+        if (prox) {
+          const cartel = cartelPartido(c, prox);
+          cartel.addEventListener("click", () => { ligaTab = "calendario"; go("/liga"); });
+          hueco.appendChild(cartel);
+        }
+      }).catch(() => {});
       const star = lastGameStar(decided[0] || finished[0]);
       if (star) {
         const card = el(`
@@ -867,11 +882,36 @@
   let ligaJornada = null;
   let ligaJornadaScroll = null;
 
+  function cargarLiga() {
+    return fetch("calendario.json", { cache: "no-store" })
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(c => (ligaData = c));
+  }
+  function proximoPartido(c) {
+    const ahora = Date.now(), ps = c.partidos || [];
+    return ps.find(p => !p.jugado && p.fecha && new Date(p.fecha).getTime() >= ahora) || ps.find(p => !p.jugado);
+  }
+  // Cartel del próximo partido (portada y Liga > Clasificación)
+  function cartelPartido(c, p) {
+    const f = p.fecha ? fmtFecha(p.fecha) : { dia: p.fechaTexto || "", hora: "" };
+    const fila = (c.clasificacion || []).find(e => e.nombre.toUpperCase() === (p.rival || "").toUpperCase());
+    const dia0 = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+    const faltan = p.fecha ? Math.round((dia0(p.fecha) - dia0(Date.now())) / 864e5) : null;
+    const cuando = faltan === null || faltan < 0 ? "" : faltan === 0 ? "Hoy" : faltan === 1 ? "Mañana" : `Faltan ${faltan} días`;
+    const nombre = String(p.rival || "").toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/ (De|Del|La|Los) /g, x => x.toLowerCase());
+    return el(`
+      <div class="cartel">
+        <div class="cart-top"><span>Próximo partido, ${p.esLocal ? "en casa" : "fuera"}</span><span>${cuando}</span></div>
+        <div class="cart-rival">${esc(nombre)}</div>
+        <div class="cart-dat"><span>${esc(f.dia)}</span><span>${esc(f.hora)}</span><span>${formatCampo(p.campo).split("<br>")[0]}</span></div>
+        ${fila ? `<div class="cart-sub">Van ${fila.puesto}º, con ${fila.pg} ganados y ${fila.pp} perdidos</div>` : ""}
+      </div>`);
+  }
+
   function renderLiga(container) {
     container.innerHTML = `<p class="hint" style="margin-top:4px">Cargando liga…</p>`;
-    fetch("calendario.json", { cache: "no-store" })
-      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-      .then(c => { ligaData = c; pintarLiga(container); })
+    cargarLiga()
+      .then(() => pintarLiga(container))
       .catch(() => {
         container.innerHTML = "";
         container.appendChild(el(emptyState(ICONS.calendar, "No se pudo cargar la liga", "Revisa la conexión e inténtalo de nuevo.")));
@@ -882,29 +922,15 @@
     const c = ligaData;
     container.innerHTML = "";
     const partidos = c.partidos || [];
-    const ahora = Date.now();
-    const proximo = partidos.find(p => !p.jugado && p.fecha && new Date(p.fecha).getTime() >= ahora)
-      || partidos.find(p => !p.jugado);
+    const proximo = proximoPartido(c);
 
     // El próximo partido solo se muestra en la pestaña Clasificación.
     const pintarProximo = (destino) => {
       if (!proximo) return;
-      const f = fmtFecha(proximo.fecha);
-      const filaRival = (c.clasificacion || []).find(e => e.nombre.toUpperCase() === (proximo.rival || "").toUpperCase());
-      const rivalInfo = filaRival
-        ? `<div class="game-meta rival-info">Puesto <b>${filaRival.puesto}º</b> · <span class="rv-w">${filaRival.pg}V</span> <span class="rv-l">${filaRival.pp}D</span></div>`
-        : "";
-      destino.insertAdjacentHTML("beforeend", `<div class="section-title">Próximo partido de liga</div>`);
-      const tarjeta = el(`
-        <div class="card next-match">
-          <div class="game-vs">${proximo.esLocal ? "vs" : "@"} <b>${esc(proximo.rival)}</b></div>
-          ${rivalInfo}
-          <div class="game-meta" style="font-size:15px;color:var(--text-primary);margin-top:6px">${f.dia} · ${f.hora}</div>
-          <div class="game-meta">${formatCampo(proximo.campo)}</div>
-          <div class="cal-link-hint">Ver equipo <svg viewBox="0 0 24 24">${ICONS.chevron}</svg></div>
-        </div>`);
-      tarjeta.addEventListener("click", () => irAEquipo(proximo.rival, container));
-      destino.appendChild(tarjeta);
+      const cartel = cartelPartido(c, proximo);
+      cartel.classList.add("suelto");
+      cartel.addEventListener("click", () => irAEquipo(proximo.rival, container));
+      destino.appendChild(cartel);
     };
 
     const pills = el(`<div class="pill-toggle fill"></div>`);
@@ -1706,6 +1732,17 @@
     return calle ? `${esc(pista)}<br>${esc("Calle " + calle)}` : esc(pista);
   }
 
+  // Marcador de dos filas (tarjetas de partido y cabecera de un partido acabado)
+  function marcador(g, fecha) {
+    const us = teamScore(g), hay = g.oppScore !== null && g.oppScore !== undefined, them = g.oppScore;
+    const live = g.status === "live";
+    const res = live ? `<span class="badge badge-live">En vivo</span>` : !hay ? "" : us > them ? `<span class="mk-res w">Victoria</span>` : us < them ? `<span class="mk-res l">Derrota</span>` : `<span class="mk-res">Empate</span>`;
+    return `
+      <div class="mk-top"><span>${fecha}</span>${res}</div>
+      <div class="mk-row nos ${live || !hay || us >= them ? "gana" : ""}"><span>${esc(DB.team.name)}</span><b>${us}</b></div>
+      <div class="mk-row ${!live && hay && them >= us ? "gana" : ""}"><span>${esc(g.opponent || "Rival")}</span><b>${hay ? them : "–"}</b></div>`;
+  }
+
   function gameCard(g) {
     const us = teamScore(g);
     const hasRivalScore = g.oppScore !== null && g.oppScore !== undefined;
@@ -1715,18 +1752,9 @@
     const isLive = g.status === "live";
     const isWin = !isLive && hasRivalScore && us > them;
     const isLose = !isLive && hasRivalScore && us < them;
-    const result = g.status === "final" && hasRivalScore ? (isWin ? " · Victoria" : isLose ? " · Derrota" : " · Empate") : "";
     const card = el(`
       <a class="game-card ${isLive ? "is-live" : isWin ? "is-win" : isLose ? "is-lose" : ""}" href="#/game/${g.id}">
-        <div class="game-card-top">
-          <div class="game-vs">vs <b>${esc(g.opponent || "Rival")}</b></div>
-          <span class="badge ${isLive ? "badge-live" : "badge-final"}">${isLive ? "En vivo" : "Final"}</span>
-        </div>
-        <div class="game-score">
-          <span class="us">${us}</span>
-          ${hasRivalScore ? `<span class="dash">–</span><span class="them">${them}</span>` : `<span class="them-label">puntos</span>`}
-        </div>
-        <div class="game-meta">${dateStr}${result}</div>
+        ${marcador(g, dateStr)}
       </a>
     `);
     return card;
@@ -1810,7 +1838,7 @@
       <div class="pagehead" style="margin-bottom:14px">
         <div class="pagehead-left">
           <button class="iconbtn iconbtn-sm" id="back-btn"><svg viewBox="0 0 24 24">${ICONS.back}</svg></button>
-          <h1 style="font-size:17px">${esc(DB.team.name)}</h1>
+          <h1 style="font-size:26px">${isFinal ? "Partido" : esc(DB.team.name)}</h1>
         </div>
         <button class="iconbtn iconbtn-sm" id="game-menu-btn"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
       </div>
@@ -1824,13 +1852,13 @@
     // al finalizar, y ahí se puede añadir si se quiere. Sin periodos:
     // "Finalizar partido" es un botón directo, de un solo toque.
     const sticky = el(`
-      <div class="live-sticky">
-        <div class="mini-score">
+      <div class="live-sticky ${isFinal ? "final" : ""}">
+        ${isFinal ? `<div class="final-board ${game.oppScore == null ? "" : us > game.oppScore ? "is-win" : us < game.oppScore ? "is-lose" : ""}">${marcador(game, game.date ? new Date(game.date).toLocaleDateString("es-ES", { day: "numeric", month: "long" }) : "Final")}</div>` : `<div class="mini-score">
           <span class="mini-us tabular">${us}</span>
           <span class="mini-us-label">PTS</span>
           <span class="mini-vs">vs ${esc(game.opponent)}</span>
-          ${isFinal ? `<span class="mini-q">FINAL</span>` : `<button type="button" class="mini-finish-btn" id="finish-game-btn">Finalizar partido</button>`}
-        </div>
+          <button type="button" class="mini-finish-btn" id="finish-game-btn">Finalizar partido</button>
+        </div>`}
         <div class="roster-row" ${isFinal ? "hidden" : ""}>
           <span class="hint" id="roster-count"></span>
           ${!isFinal ? `<button type="button" class="roster-edit-btn" id="roster-edit-btn"><svg viewBox="0 0 24 24">${ICONS.team}</svg>Convocatoria</button>` : ""}
@@ -2422,7 +2450,7 @@
           <button class="iconbtn" id="back-btn"><svg viewBox="0 0 24 24">${ICONS.back}</svg></button>
           <div>
             <div class="sub">#${esc(player.number ?? "-")} · ${esc(player.position || "Jugador")}</div>
-            <h1 style="font-size:26px">${esc(player.name)}</h1>
+            <h1>${esc(player.name)}</h1>
           </div>
         </div>
         <button class="iconbtn" id="edit-player-btn"><svg viewBox="0 0 24 24">${ICONS.edit}</svg></button>
