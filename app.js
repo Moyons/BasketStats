@@ -3127,23 +3127,19 @@
   }
 
 
-  // Jugadores: la tabla va partida en tres para que quepa sin arrastrar.
+  // Jugadores: una sola tabla, con las columnas agrupadas bajo su título y el
+  // nombre fijo a la izquierda al desplazarla.
   // En naranja, el mejor de cada columna entre quienes han jugado al menos la
   // mitad de los partidos (y, en tiro, con 10 intentos o más).
-  let seasonGrupo = "general";
+  let jugScroll = 0; // se conserva al repintar
   const CELDA_TIRO = (m, n) => (r) => ({ h: shootCell(r.s[m], r.s[n]), v: pct(r.s[m], r.s[n]), ok: r.s[n] >= 10 });
   const CELDA_MEDIA = (k) => (r) => ({ h: fmtAvg(avg(r.s[k], r.gp)), v: avg(r.s[k], r.gp) });
   const SIN_MEJOR = (f) => (r) => ({ ...f(r), ok: false });
-  const GRUPOS_JUG = {
-    general: ["General", [["PJ", r => ({ h: r.gp, ok: false })], ["MIN", r => ({ h: fmtMinSec(r.min === null ? null : Math.round(r.min)), ok: false })], ["PTS", CELDA_MEDIA("pts")], ["REB", CELDA_MEDIA("reb")], ["AST", CELDA_MEDIA("ast")], ["VAL", r => { const v = avg(valoracion(r.s), r.gp); return { h: fmtAvg(v), v }; }]]],
-    juego: ["Defensa y +/-", [["ROB", CELDA_MEDIA("stl")], ["TAP", CELDA_MEDIA("blk")], ["PÉR", SIN_MEJOR(CELDA_MEDIA("tov"))], ["FAL", SIN_MEJOR(CELDA_MEDIA("foul"))], ["+/-", r => ({ h: r.pm.avg === null ? "—" : fmtSigned(Math.round(r.pm.avg * 10) / 10), v: r.pm.avg })], ["TOTAL", r => ({ h: fmtSigned(r.pm.total), v: r.pm.total })]]],
-    tiro: ["Tiro", [["TC", CELDA_TIRO("fgm", "fga")], ["T2", CELDA_TIRO("p2m", "p2a")], ["T3", CELDA_TIRO("p3m", "p3a")], ["TL", CELDA_TIRO("ftm", "fta")]]],
-  };
-  const AYUDA_JUG = {
-    general: "Medias por partido. Toca una columna para ordenar.",
-    juego: "Medias por partido. TOTAL es el +/- de toda la temporada.",
-    tiro: "TC: tiros de campo. T2: de dos. T3: triples. TL: tiros libres.",
-  };
+  const GRUPOS_JUG = [
+    ["General", [["PJ", r => ({ h: r.gp, ok: false })], ["MIN", r => ({ h: fmtMinSec(r.min === null ? null : Math.round(r.min)), ok: false })], ["PTS", CELDA_MEDIA("pts")], ["REB", CELDA_MEDIA("reb")], ["AST", CELDA_MEDIA("ast")], ["VAL", r => { const v = avg(valoracion(r.s), r.gp); return { h: fmtAvg(v), v }; }]]],
+    ["Defensa y +/-", [["ROB", CELDA_MEDIA("stl")], ["TAP", CELDA_MEDIA("blk")], ["PÉR", SIN_MEJOR(CELDA_MEDIA("tov"))], ["FAL", SIN_MEJOR(CELDA_MEDIA("foul"))], ["+/-", r => ({ h: r.pm.avg === null ? "—" : fmtSigned(Math.round(r.pm.avg * 10) / 10), v: r.pm.avg })], ["TOTAL", r => ({ h: fmtSigned(r.pm.total), v: r.pm.total })]]],
+    ["Tiro", [["TC", CELDA_TIRO("fgm", "fga")], ["T2", CELDA_TIRO("p2m", "p2a")], ["T3", CELDA_TIRO("p3m", "p3a")], ["TL", CELDA_TIRO("ftm", "fta")]]],
+  ];
   function statsTable(rows) {
     const minimo = DB.games.filter(g => (!seasonFinishedOnly || g.status === "final") && g.events.length).length * 0.5;
     const datos = [...rows].sort((a, b) => avg(b.s.pts, b.gp) - avg(a.s.pts, a.gp)).map(r => ({
@@ -3151,38 +3147,42 @@
       pm: seasonPMStats(r.player.id, { finishedOnly: seasonFinishedOnly }),
       min: seasonMinAvg(r.player.id, { finishedOnly: seasonFinishedOnly }),
     }));
-    const caja = el(`<div></div>`);
-    const pintar = () => {
-      caja.innerHTML = "";
-      const sel = el(`<div class="seg jug-seg"></div>`);
-      Object.entries(GRUPOS_JUG).forEach(([k, [t]]) => {
-        const b = el(`<button type="button" class="${seasonGrupo === k ? "active" : ""}" aria-pressed="${seasonGrupo === k}">${t}</button>`);
-        b.addEventListener("click", () => { seasonGrupo = k; pintar(); });
-        sel.appendChild(b);
-      });
-      caja.appendChild(sel);
-      const cols = GRUPOS_JUG[seasonGrupo][1];
-      const celdas = datos.map(r => cols.map(([, f]) => f(r)));
-      const mejor = cols.map((_, i) => {
-        const vs = celdas.filter((c, j) => datos[j].gp >= minimo && c[i].ok !== false && typeof c[i].v === "number").map(c => c[i].v);
-        const m = vs.length ? Math.max(...vs) : 0;
-        return m > 0 ? m : null;
-      });
-      const wrap = el(`
-        <div class="jug-wrap"><table class="jug ${seasonGrupo}">
-          <thead><tr><th>Jugador</th>${cols.map(([t]) => `<th>${t}</th>`).join("")}</tr></thead>
+    const cols = GRUPOS_JUG.flatMap(([, cs]) => cs.map(([t, f], i) => ({ t, f, cls: i ? "" : "ini" })));
+    const celdas = datos.map(r => cols.map(c => c.f(r)));
+    const mejor = cols.map((_, i) => {
+      const vs = celdas.filter((c, j) => datos[j].gp >= minimo && c[i].ok !== false && typeof c[i].v === "number").map(c => c[i].v);
+      const m = vs.length ? Math.max(...vs) : 0;
+      return m > 0 ? m : null;
+    });
+    const caja = el(`
+      <div>
+        <div class="jug-marco"><div class="jug-wrap"><table class="jug">
+          <thead>
+            <tr class="jg-grupos"><td></td>${GRUPOS_JUG.map(([t, cs]) => `<td class="ini" colspan="${cs.length}"><span>${t}</span></td>`).join("")}</tr>
+            <tr><th>Jugador</th>${cols.map(c => `<th class="${c.cls}">${c.t}</th>`).join("")}</tr>
+          </thead>
           <tbody>${datos.map((r, j) => `
             <tr data-pid="${esc(r.player.id)}">
               <td data-sort="${esc(r.player.name)}"><span class="jg-n"><span class="ri-av">${caraAvatar(r.player)}</span><span>${esc(shortName(r.player.name))}</span></span></td>
-              ${celdas[j].map((c, i) => `<td class="${c.ok !== false && r.gp >= minimo && mejor[i] !== null && c.v === mejor[i] ? "top" : ""}">${c.h}</td>`).join("")}
+              ${celdas[j].map((c, i) => `<td class="${cols[i].cls}${c.ok !== false && r.gp >= minimo && mejor[i] !== null && c.v === mejor[i] ? " top" : ""}">${c.h}</td>`).join("")}
             </tr>`).join("")}</tbody>
-        </table></div>`);
-      wrap.querySelectorAll("tbody tr").forEach(tr => tr.addEventListener("click", () => go("/player/" + tr.dataset.pid)));
-      applyTableSort(wrap, "season_" + seasonGrupo);
-      caja.appendChild(wrap);
-      caja.appendChild(el(`<p class="hint" style="margin-top:12px">${AYUDA_JUG[seasonGrupo]} En naranja, el mejor entre quienes han jugado al menos la mitad de los partidos${seasonGrupo === "tiro" ? " y han tirado 10 veces o más" : ""}.</p>`));
+        </table></div></div>
+        <p class="hint" style="margin-top:12px">Medias por partido, menos TOTAL, que es el +/- de toda la temporada. Toca una columna para ordenar. TC: tiros de campo. T2: de dos. T3: triples. TL: tiros libres.</p>
+        <p class="hint" style="margin-top:8px">En naranja, el mejor entre quienes han jugado al menos la mitad de los partidos (en tiro, con 10 intentos o más).</p>
+      </div>`);
+    const marco = caja.querySelector(".jug-marco"), wrap = caja.querySelector(".jug-wrap");
+    wrap.querySelectorAll("tbody tr").forEach(tr => tr.addEventListener("click", () => go("/player/" + tr.dataset.pid)));
+    applyTableSort(wrap, "season");
+    const bordes = () => {
+      if (!wrap.isConnected) return;
+      jugScroll = wrap.scrollLeft;
+      marco.classList.toggle("movida", jugScroll > 2);
+      marco.classList.toggle("fin", jugScroll + wrap.clientWidth >= wrap.scrollWidth - 2);
     };
-    pintar();
+    wrap.addEventListener("scroll", bordes, { passive: true });
+    new ResizeObserver(bordes).observe(wrap);
+    const antes = jugScroll;
+    requestAnimationFrame(() => { wrap.scrollLeft = antes; bordes(); });
     return caja;
   }
 
