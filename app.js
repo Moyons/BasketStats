@@ -697,8 +697,46 @@
       </div>`;
     modalRoot.classList.add("open");
     modalRoot.setAttribute("aria-hidden", "false");
-    modalRoot.querySelector(".modal-backdrop").addEventListener("click", () => { closeModal(); if (onClose) onClose(); });
+    const cerrar = () => { closeModal(); if (onClose) onClose(); };
+    modalRoot.querySelector(".modal-backdrop").addEventListener("click", cerrar);
+    arrastrarParaCerrar(modalRoot.querySelector(".modal-sheet"), modalRoot.querySelector(".modal-backdrop"), cerrar);
     if (onMount) onMount(modalRoot);
+  }
+
+  // La hoja sigue al dedo hacia abajo y se cierra al soltarla. Solo cuando su
+  // contenido está arriba del todo: si no, el gesto es para desplazarlo.
+  function arrastrarParaCerrar(hoja, fondo, cerrar) {
+    let x0 = 0, y0 = 0, dy = 0, t0 = 0, modo = "no";
+    const suelta = (cancelado) => {
+      if (modo !== "si") { modo = "no"; return; }
+      modo = "no";
+      const fuera = !cancelado && (dy > Math.min(130, hoja.offsetHeight * .3) || (dy > 30 && dy / (performance.now() - t0) > .5));
+      hoja.style.transition = "transform .2s ease-out"; fondo.style.transition = "opacity .2s";
+      hoja.style.transform = fuera ? "translateY(100%)" : ""; fondo.style.opacity = fuera ? "0" : "";
+      if (fuera) setTimeout(() => { if (hoja.isConnected) cerrar(); }, 190);
+    };
+    hoja.addEventListener("touchstart", (e) => {
+      modo = "no";
+      if (e.touches.length > 1) return;
+      for (let n = e.target; n && n !== modalRoot; n = n.parentElement) if (n.scrollTop > 0) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; modo = "duda";
+    }, { passive: true });
+    hoja.addEventListener("touchmove", (e) => {
+      if (modo === "no") return;
+      const dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0;
+      if (modo === "duda") {
+        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        if (dy <= Math.abs(dx) || !e.cancelable) { modo = "no"; return; }
+        modo = "si"; hoja.style.animation = "none"; hoja.style.transition = fondo.style.transition = "none";
+        if (document.activeElement && hoja.contains(document.activeElement)) document.activeElement.blur();
+      }
+      if (e.cancelable) e.preventDefault();
+      dy = Math.max(0, dy);
+      hoja.style.transform = `translateY(${dy}px)`;
+      fondo.style.opacity = String(Math.max(.2, 1 - dy / hoja.offsetHeight));
+    }, { passive: false });
+    hoja.addEventListener("touchend", () => suelta(false));
+    hoja.addEventListener("touchcancel", () => suelta(true));
   }
 
   function openCenter(innerHtml, { onMount } = {}) {
@@ -3063,38 +3101,222 @@
   ];
   const boteMovs = () => asArray(DB.team.bote && DB.team.bote.movs);
   const boteTarifas = () => (DB.team.bote && DB.team.bote.tarifas ? asArray(DB.team.bote.tarifas) : TARIFAS_INICIALES);
-  function guardarBote(cambios) {
-    DB.team.bote = Object.assign({ tarifas: boteTarifas(), movs: boteMovs() }, cambios);
-    saveDB();
-    render();
-  }
   const euros = (n) => (Math.round(n * 100) / 100).toLocaleString("es-ES", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + " €";
   const leerImporte = (t) => { const n = Math.round(parseFloat(String(t).replace(",", ".")) * 100) / 100; return n > 0 && n < 10000 ? n : null; };
   const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const fechaCorta = (iso) => new Date(iso + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   const suma = (l) => l.reduce((t, m) => t + m.importe, 0);
+  const boteSaldo = (movs) => movs.reduce((t, m) => t + (m.tipo === "gasto" ? -m.importe : m.tipo === "ingreso" || m.pagado ? m.importe : 0), 0);
+  function guardarBote(cambios) {
+    const antes = boteSaldo(boteMovs());
+    DB.team.bote = Object.assign({ tarifas: boteTarifas(), movs: boteMovs() }, cambios);
+    saveDB();
+    render();
+    // Si cambia el dinero, arriba se ven caer (o salir) las monedas.
+    if (boteSaldo(boteMovs()) !== antes) window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ---------- El tarro: monedas con física ----------
+     Una moneda por euro hasta 60; a partir de ahí, una cada 8 (máximo 90).
+     Las x son relativas al centro del tarro. El bucle se para solo cuando
+     las monedas se quedan quietas. */
+  const TARRO = { w: 196, arriba: 44, abajo: 236, alto: 252, esq: 30, r: 10 };
+  const tarro = { mon: [], visto: 0, vivo: false, retraso: 0, gx: 0, raf: 0 };
+  const sinMovimiento = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const cuantasMonedas = (s) => s <= 0 ? 0 : Math.round(Math.min(90, s <= 60 ? Math.max(1, s) : 60 + (s - 60) / 8));
+  window.addEventListener("hashchange", () => {
+    if (parseHash() === "/bote") return;
+    tarro.vivo = false;
+    document.querySelector(".multazo")?.remove();
+  });
+
+  let spritesMoneda = null;
+  function monedas() {
+    if (spritesMoneda) return spritesMoneda;
+    const S = 66, c = S / 2;
+    return spritesMoneda = ["#ffc640", "#ff6b1a"].map((color, balon) => {
+      const k = document.createElement("canvas"); k.width = k.height = S;
+      const x = k.getContext("2d"); x.lineWidth = 5; x.strokeStyle = "#14110d"; x.fillStyle = color;
+      x.beginPath(); x.arc(c, c, c - 3, 0, 7); x.fill(); x.stroke();
+      x.lineWidth = 3.5;
+      if (balon) {
+        x.beginPath(); x.arc(c, c, c - 5, 0, 7); x.clip();
+        x.beginPath(); x.moveTo(0, c); x.lineTo(S, c); x.moveTo(c, 0); x.lineTo(c, S); x.stroke();
+        x.beginPath(); x.arc(-4, c, 22, 0, 7); x.stroke(); x.beginPath(); x.arc(S + 4, c, 22, 0, 7); x.stroke();
+      } else {
+        x.strokeStyle = "rgba(20,17,13,.4)"; x.beginPath(); x.arc(c, c, c - 11, 0, 7); x.stroke();
+        x.fillStyle = "#14110d"; x.font = "900 34px Roboto, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("€", c, c + 2);
+      }
+      return k;
+    });
+  }
+
+  function pasoTarro() {
+    const T = TARRO, L = -T.w / 2 + T.r, R = -L, B = T.abajo - T.r, e = T.esq - T.r, g = 0.125;
+    const act = tarro.mon.filter(m => m.espera <= 0);
+    tarro.mon.forEach(m => { if (m.espera > 0) m.espera -= 1000 / 120; });
+    for (const m of act) {
+      const vx = (m.x - m.px) * 0.998, vy = (m.y - m.py) * 0.998;
+      m.px = m.x; m.py = m.y;
+      m.x += vx + (m.sale ? 0 : g * tarro.gx); m.y += Math.min(vy, 8) + g;
+      if (m.sale && !m.fuera && m.y < T.arriba - 12) { m.fuera = true; m.px = m.x - m.sale * (1 + Math.random() * 1.6); }
+    }
+    const den = act.filter(m => !m.sale);
+    for (let it = 0; it < 4; it++) {
+      for (let i = 0; i < den.length; i++) {
+        const a = den[i];
+        for (let j = i + 1; j < den.length; j++) {
+          const b = den[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, D = T.r * 2;
+          if (d2 >= D * D) continue;
+          const d = Math.sqrt(d2) || 0.01, k = (D - d) / d / 2, ox = (dx || 0.01) * k, oy = dy * k;
+          a.x -= ox; a.y -= oy; b.x += ox; b.y += oy; a.toca = b.toca = true;
+        }
+      }
+      for (const m of den) {
+        if (m.y > B - e && Math.abs(m.x) > R - e) {
+          const s = Math.sign(m.x), cx = s * (R - e), cy = B - e, dx = m.x - cx, dy = m.y - cy, d = Math.hypot(dx, dy);
+          if (d > e) { m.x = cx + dx / d * e; m.y = cy + dy / d * e; m.toca = true; }
+        }
+        const h = m.y < T.arriba + 24 ? 12 : 0; // los hombros del tarro
+        if (m.x < L + h) { m.x = L + h; m.toca = true; } else if (m.x > R - h) { m.x = R - h; m.toca = true; }
+        if (m.y > B) { m.y = B; m.toca = true; }
+      }
+    }
+    let mov = 0;
+    for (const m of act) {
+      if (m.toca) { m.px += (m.x - m.px) * 0.05; m.py += (m.y - m.py) * 0.05; m.toca = false; }
+      m.a += (m.x - m.px) / T.r;
+      mov = Math.max(mov, Math.abs(m.x - m.px), Math.abs(m.y - m.py));
+    }
+    tarro.mon = tarro.mon.filter(m => m.y < T.alto + 30);
+    return mov;
+  }
+
+  function pintaTarro() {
+    const cv = tarro.cv; if (!cv || !cv.width) return;
+    const T = TARRO, x = cv.getContext("2d"), k = cv.width / cv.clientWidth, L = -T.w / 2, sp = monedas();
+    x.setTransform(k, 0, 0, k, cv.width / 2, 0);
+    x.clearRect(-cv.clientWidth / 2, 0, cv.clientWidth, T.alto);
+    x.fillStyle = "rgba(20,17,13,.13)"; x.beginPath(); x.ellipse(0, T.abajo + 5, T.w * .56, 7, 0, 0, 7); x.fill();
+    const cuerpo = () => { x.beginPath(); x.moveTo(L + 12, T.arriba); x.bezierCurveTo(L + 12, T.arriba + 12, L, T.arriba + 10, L, T.arriba + 30); x.lineTo(L, T.abajo - T.esq); x.arcTo(L, T.abajo, L + T.esq, T.abajo, T.esq); x.lineTo(-L - T.esq, T.abajo); x.arcTo(-L, T.abajo, -L, T.abajo - T.esq, T.esq); x.lineTo(-L, T.arriba + 30); x.bezierCurveTo(-L, T.arriba + 10, -L - 12, T.arriba + 12, -L - 12, T.arriba); };
+    x.fillStyle = "rgba(255,255,255,.6)"; cuerpo(); x.fill();
+    if (!tarro.mon.length) { x.fillStyle = "rgba(20,17,13,.34)"; x.font = `900 40px "Sofia Sans Extra Condensed", sans-serif`; x.textAlign = "center"; x.fillText("VACÍO", 0, 160); }
+    for (const m of tarro.mon) {
+      if (m.espera > 0) continue;
+      x.save(); x.translate(m.x, m.y); x.rotate(m.a); x.drawImage(sp[m.t], -T.r, -T.r, T.r * 2, T.r * 2); x.restore();
+    }
+    // Cristal por delante: brillo, contorno y boca
+    x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.75)"; x.lineWidth = 7;
+    x.beginPath(); x.moveTo(L + 15, T.arriba + 42); x.lineTo(L + 15, T.abajo - 62); x.moveTo(L + 15, T.abajo - 46); x.lineTo(L + 15, T.abajo - 42); x.stroke();
+    x.strokeStyle = "#14110d"; x.lineWidth = 4.5; cuerpo(); x.stroke();
+    x.beginPath(); x.roundRect ? x.roundRect(L + 4, T.arriba - 10, T.w - 8, 13, 6) : x.rect(L + 4, T.arriba - 10, T.w - 8, 13);
+    x.fillStyle = "rgba(255,255,255,.55)"; x.fill(); x.stroke();
+  }
+
+  function despiertaTarro() {
+    tarro.hasta = performance.now() + 7000 + tarro.mon.reduce((t, m) => Math.max(t, m.espera), 0);
+    if (tarro.raf) return;
+    let antes = performance.now(), resto = 0, quietos = 0;
+    const cuadro = (t) => {
+      tarro.raf = 0;
+      if (!tarro.cv || !tarro.cv.isConnected) return;
+      resto = Math.min(resto + Math.max(0, t - antes), 50); antes = t;
+      while (resto >= 1000 / 120) { resto -= 1000 / 120; quietos = pasoTarro() < 0.06 && !tarro.mon.some(m => m.espera > 0) ? quietos + 1 : 0; }
+      pintaTarro();
+      if (quietos < 50 && t < tarro.hasta) tarro.raf = requestAnimationFrame(cuadro);
+    };
+    tarro.raf = requestAnimationFrame(cuadro);
+  }
+
+  function agitaTarro() {
+    if (navigator.vibrate) navigator.vibrate(25);
+    tarro.cv.animate?.([{ transform: "none" }, { transform: "rotate(-4deg)" }, { transform: "rotate(3.5deg)" }, { transform: "rotate(-2deg)" }, { transform: "none" }], { duration: 420, easing: "ease-out" });
+    tarro.mon.forEach(m => { if (m.espera > 0 || m.sale) return; m.px = m.x - (Math.random() - .5) * 4; m.py = m.y + 1.5 + Math.random() * 4; });
+    despiertaTarro();
+  }
+
+  // Donde el móvil lo permite sin pedir permiso, al inclinarlo ruedan las monedas.
+  function inclinaTarro(e) {
+    if (!tarro.cv || !tarro.cv.isConnected) { window.removeEventListener("deviceorientation", inclinaTarro); return; }
+    if (e.gamma === null) return;
+    const gx = Math.sin(Math.max(-50, Math.min(50, e.gamma)) * Math.PI / 180);
+    if (Math.abs(gx - tarro.gx) > 0.07) { tarro.gx = gx; despiertaTarro(); }
+  }
+
+  function montarTarro(hero, saldo) {
+    const quieto = sinMovimiento(), num = hero.querySelector(".bh-v"), retraso = quieto ? 0 : tarro.retraso;
+    if (!tarro.vivo) { tarro.mon = []; tarro.visto = 0; tarro.gx = 0; }
+    tarro.vivo = true; tarro.retraso = 0;
+    cancelAnimationFrame(tarro.raf); tarro.raf = 0;
+    const cv = tarro.cv = hero.querySelector("canvas"), T = TARRO;
+    const medir = () => { const d = Math.min(2, window.devicePixelRatio || 1); cv.width = cv.clientWidth * d; cv.height = T.alto * d; pintaTarro(); };
+    const dentro = tarro.mon.filter(m => !m.sale), dif = cuantasMonedas(saldo) - dentro.length;
+    const cada = Math.min(70, 1900 / Math.max(1, dif));
+    for (let i = 0; i < dif; i++) {
+      const x = (Math.random() - .5) * (T.w - 70), y = -14 - Math.random() * 10;
+      tarro.mon.push({ x, y, px: x - (Math.random() - .5), py: y - 2, a: Math.random() * 6, t: Math.random() < .3 ? 1 : 0, espera: retraso + 1 + i * cada });
+    }
+    if (dif < 0) dentro.sort((a, b) => a.y - b.y).slice(0, -dif).forEach((m, i) => { m.espera = 0; m.sale = i % 2 ? 1 : -1; m.px = m.x; m.py = m.y + 7 + Math.random() * 1.5; });
+    if (quieto) { for (let i = 0; i < 900; i++) pasoTarro(); } else despiertaTarro();
+    medir();
+    if (window.ResizeObserver) new ResizeObserver(() => { if (cv.isConnected) medir(); }).observe(cv);
+    hero.querySelector(".bh-tarro").addEventListener("click", agitaTarro);
+    if (!quieto && window.DeviceOrientationEvent && !DeviceOrientationEvent.requestPermission) window.addEventListener("deviceorientation", inclinaTarro);
+
+    // La cifra acompaña a las monedas
+    const de = tarro.visto, entero = Number.isInteger(de) && Number.isInteger(saldo), t0 = performance.now() + retraso, dur = Math.min(2200, 700 + Math.abs(dif) * 45);
+    const pon = (v) => { tarro.visto = v; num.textContent = euros(v); num.classList.toggle("largo", num.textContent.length > 7); num.classList.toggle("rojo", v < 0); };
+    if (quieto || de === saldo) { pon(saldo); return; }
+    const sube = (t) => {
+      if (!num.isConnected) return;
+      const k = Math.max(0, Math.min(1, (t - t0) / dur)), v = de + (saldo - de) * (1 - Math.pow(1 - k, 3));
+      pon(k === 1 ? saldo : entero ? Math.round(v) : Math.round(v * 100) / 100);
+      if (k < 1) requestAnimationFrame(sube);
+    };
+    pon(de); requestAnimationFrame(sube);
+  }
+
+  // El momento de la multa: caras, motivo y sello con el importe.
+  function multazo(personas, concepto, importe) {
+    document.querySelector(".multazo")?.remove();
+    const n = personas.length, nombres = n > 3 ? n + " multados" : personas.map(p => p.name).join(n === 2 ? " y " : ", ");
+    const o = el(`
+      <div class="multazo" role="status">
+        <div class="mz-caras n${Math.min(n, 4)}">${personas.slice(0, 6).map((p, i) => `<span class="ri-av" style="--i:${i}">${caraAvatar(p)}</span>`).join("")}</div>
+        <div class="mz-nom">${esc(nombres)}</div>
+        <div class="mz-con" style="--l:${Math.max(7, ...concepto.split(/\s+/).map(s => s.length))}">${esc(concepto)}</div>
+        <div class="mz-sello">${euros(importe)}${n > 1 ? "<small>cada uno</small>" : ""}</div>
+      </div>`);
+    const fin = () => { if (o.classList.contains("fuera")) return; o.classList.add("fuera"); setTimeout(() => o.remove(), 260); };
+    o.addEventListener("click", fin);
+    document.body.appendChild(o);
+    if (navigator.vibrate) navigator.vibrate([40, 560, 120]);
+    setTimeout(fin, 2400);
+  }
   let boteTodo = false;
 
   route("/bote", (view) => {
     const movs = [...boteMovs()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.ts || 0) - (a.ts || 0));
     const multas = movs.filter(m => m.tipo === "multa"), debidas = multas.filter(m => !m.pagado);
-    const pagadas = multas.filter(m => m.pagado), gastos = movs.filter(m => m.tipo === "gasto");
-    const saldo = suma(pagadas) + suma(movs.filter(m => m.tipo === "ingreso")) - suma(gastos);
+    const gastos = movs.filter(m => m.tipo === "gasto");
+    const saldo = Math.round(boteSaldo(movs) * 100) / 100;
 
     view.appendChild(el(`<div class="pagehead"><div><h1>Bote</h1><div class="sub">Multas del equipo</div></div></div>`));
     const hero = el(`
       <div class="bote-hero">
         <div class="bh-k">Hay en el bote</div>
         <div class="bh-v">${euros(saldo)}</div>
+        <button type="button" class="bh-tarro" aria-label="Agitar el bote"><canvas></canvas></button>
         <div class="bh-pie"><span>Por cobrar <b>${euros(suma(debidas))}</b></span><span>Gastado <b>${euros(suma(gastos))}</b></span></div>
       </div>`);
     view.appendChild(hero);
+    montarTarro(hero, saldo);
     const acc = el(`
       <div class="bote-acc">
         <button type="button" class="btn btn-primary" data-multa><svg viewBox="0 0 24 24">${ICONS.plus}</svg>Poner multa</button>
         <button type="button" class="btn btn-ghost" data-otro>Gasto o ingreso</button>
       </div>`);
-    acc.querySelector("[data-multa]").addEventListener("click", () => requireAdmin(openMultaSheet));
+    acc.querySelector("[data-multa]").addEventListener("click", () => requireAdmin(() => openMultaSheet()));
     acc.querySelector("[data-otro]").addEventListener("click", () => requireAdmin(openMovimientoSheet));
     view.appendChild(acc);
 
@@ -3106,25 +3328,49 @@
     if (!deudores.length) {
       view.appendChild(el(`<div class="card bote-vacio">${multas.length ? "Todo el mundo está al día." : "Todavía no hay multas. Cuando alguien se lleve una técnica o llegue tarde, apúntala aquí."}</div>`));
     } else {
-      const lista = el(`<div class="card bote-lista"></div>`);
+      const lista = el(`<div class="card bote-lista"></div>`), tope = deudores[0].debe;
       deudores.forEach(d => {
         const p = getPlayer(d.pid);
         const f = el(`
           <div class="bote-fila">
             <div class="ri-av">${p ? caraAvatar(p) : ""}</div>
-            <div class="bf-t"><b>${esc(p ? p.name : d.nombre)}</b><span>${d.n} multa${d.n === 1 ? "" : "s"}, ${euros(d.total)} en total</span></div>
+            <div class="bf-t"><b>${esc(p ? p.name : d.nombre)}</b><span>${d.n} multa${d.n === 1 ? "" : "s"}, ${euros(d.total)} en total</span><span class="bf-bar"><i style="width:${Math.round(d.debe / tope * 100)}%"></i></span></div>
             <div class="bf-v debe">${euros(d.debe)}</div>
             <button type="button" class="btn btn-sm btn-ghost">Cobrar</button>
           </div>`);
         f.querySelector("button").addEventListener("click", () => requireAdmin(() => confirmDialog(
           "Cobrar a " + (p ? p.name : d.nombre), `Se marcan como pagadas todas sus multas pendientes: ${euros(d.debe)} al bote.`, "Ha pagado", () => {
             guardarBote({ movs: boteMovs().map(m => m.tipo === "multa" && m.pid === d.pid && !m.pagado ? { ...m, pagado: true, pagadoEl: hoyISO() } : m) });
-            toast("Cobrado");
+            toast(euros(d.debe) + " al bote");
           })));
         lista.appendChild(f);
       });
       view.appendChild(lista);
     }
+
+    // Los más multados y días sin multas
+    if (multas.length) {
+      view.appendChild(el(`<div class="section-title">Los más multados</div>`));
+      const top = [...porPid.values()].sort((a, b) => b.total - a.total || b.n - a.n).slice(0, 3);
+      const orden = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i);
+      view.appendChild(el(`<div class="bote-podio">${orden.map(i => {
+        const d = top[i], p = getPlayer(d.pid);
+        return `<div class="bp p${i + 1}"><div class="ri-av">${p ? caraAvatar(p) : ""}</div><b>${esc(p ? p.name : d.nombre)}</b><div class="bp-col" style="--h:${Math.round(128 * d.total / top[0].total)}px">${euros(d.total)}<span>${d.n} multa${d.n === 1 ? "" : "s"}</span></div></div>`;
+      }).join("")}</div>`));
+      const dia = (iso) => Math.round(Date.parse(iso + "T12:00Z") / 864e5);
+      const fechas = [...new Set(multas.map(m => dia(m.fecha)))].sort((a, b) => a - b), dias = Math.max(0, dia(hoyISO()) - fechas[fechas.length - 1]);
+      const record = fechas.reduce((t, f, i) => i ? Math.max(t, f - fechas[i - 1]) : t, dias);
+      view.appendChild(el(`<div class="card bote-dias"><div class="bd-n">${[...String(dias).padStart(2, "0")].map(c => `<i>${c}</i>`).join("")}</div><div><b>${dias === 1 ? "Día" : "Días"} sin multas</b><span>${dias === 0 ? "Hoy ha caído una." : ""}${record > dias ? ` El récord está en ${record} día${record === 1 ? "" : "s"}.` : dias ? "Es el récord del equipo." : ""}</span></div></div>`));
+    }
+
+    // Tarifas: cada una abre la multa con ese motivo ya puesto
+    view.appendChild(el(`<div class="section-title">Cuánto cuesta</div>`));
+    const tar = el(`<div class="bote-tiles">${boteTarifas().map((t, i) => `<button type="button" data-i="${i}" aria-label="Poner multa: ${esc(t.nombre)}, ${euros(t.importe)}"><span class="bt-mon">${euros(t.importe)}</span><span class="bt-n">${esc(t.nombre)}</span></button>`).join("")}</div>`);
+    tar.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) requireAdmin(() => openMultaSheet(b.dataset.i)); });
+    view.appendChild(tar);
+    const ed = el(`<button type="button" class="btn btn-ghost btn-block" style="margin-top:12px">Cambiar conceptos y precios</button>`);
+    ed.addEventListener("click", () => requireAdmin(openTarifasSheet));
+    view.appendChild(ed);
 
     // Movimientos
     if (movs.length) {
@@ -3148,17 +3394,9 @@
         view.appendChild(b);
       }
     }
-
-    // Tarifas
-    view.appendChild(el(`<div class="section-title">Cuánto cuesta</div>`));
-    const tar = el(`<div class="card bote-lista">${boteTarifas().map(t => `<div class="bote-fila"><div class="bf-t"><b>${esc(t.nombre)}</b></div><div class="bf-v">${euros(t.importe)}</div></div>`).join("")}</div>`);
-    view.appendChild(tar);
-    const ed = el(`<button type="button" class="btn btn-ghost btn-block" style="margin-top:12px">Cambiar conceptos y precios</button>`);
-    ed.addEventListener("click", () => requireAdmin(openTarifasSheet));
-    view.appendChild(ed);
   });
 
-  function openMultaSheet() {
+  function openMultaSheet(inicial) {
     const jug = activePlayers().slice().sort((a, b) => a.name.localeCompare(b.name, "es")), tarifas = boteTarifas();
     openSheet(`
       <h3 class="modal-title">Poner multa</h3>
@@ -3181,6 +3419,7 @@
         $("#mu-otro").hidden = motivo !== "otro";
         $("#mu-imp").value = motivo === "otro" ? "" : String(tarifas[motivo].importe).replace(".", ",");
       }));
+      if (inicial !== undefined) root.querySelector(`[data-t="${inicial}"]`)?.click();
       $("#mu-ok").addEventListener("click", () => {
         const concepto = motivo === "otro" ? $("#mu-txt").value.trim() : motivo !== null ? tarifas[motivo].nombre : "", importe = leerImporte($("#mu-imp").value), fecha = $("#mu-fecha").value;
         const falta = !sel.size ? "Elige al menos a un jugador." : motivo === null ? "Elige el motivo." : !concepto ? "Escribe el motivo." : importe === null ? "Pon un importe mayor que cero." : !fecha ? "Pon la fecha." : "";
@@ -3188,8 +3427,9 @@
         const pagado = $("#mu-pag").checked;
         const nuevas = jug.filter(p => sel.has(p.id)).map(p => ({ id: uid(), tipo: "multa", pid: p.id, nombre: p.name, concepto, importe, fecha, pagado, ...(pagado ? { pagadoEl: hoyISO() } : {}), ts: Date.now() }));
         closeModal();
+        tarro.retraso = 2300; // las monedas esperan a que termine el multazo
         guardarBote({ movs: [...boteMovs(), ...nuevas] });
-        toast(nuevas.length === 1 ? "Multa apuntada" : nuevas.length + " multas apuntadas");
+        multazo(jug.filter(p => sel.has(p.id)), concepto, importe);
       });
     } });
   }
