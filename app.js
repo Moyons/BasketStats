@@ -3191,7 +3191,9 @@
      Vive dentro de DB.team a propósito: una versión antigua de la app
      conserva `team` entero al guardar, así que no puede borrarlo.
      Movimientos: {id, tipo: "multa"|"gasto"|"ingreso", pid, nombre, concepto,
-     importe, fecha, pagado, pagadoEl, ts}
+     importe, fecha, ts}
+     Las multas suman al bote en cuanto se ponen: no hay paso de cobro (las
+     primeras pueden llevar `pagado`, que ya no se usa).
      --------------------------------------------------------- */
   const TARIFAS_INICIALES = [
     { id: "tecnica", nombre: "Técnica", importe: 5 },
@@ -3206,7 +3208,7 @@
   const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const fechaCorta = (iso) => new Date(iso + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   const suma = (l) => l.reduce((t, m) => t + m.importe, 0);
-  const boteSaldo = (movs) => movs.reduce((t, m) => t + (m.tipo === "gasto" ? -m.importe : m.tipo === "ingreso" || m.pagado ? m.importe : 0), 0);
+  const boteSaldo = (movs) => movs.reduce((t, m) => t + (m.tipo === "gasto" ? -m.importe : m.importe), 0);
   function guardarBote(cambios) {
     const antes = boteSaldo(boteMovs());
     DB.team.bote = Object.assign({ tarifas: boteTarifas(), movs: boteMovs() }, cambios);
@@ -3397,7 +3399,7 @@
 
   route("/bote", (view) => {
     const movs = [...boteMovs()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.ts || 0) - (a.ts || 0));
-    const multas = movs.filter(m => m.tipo === "multa"), debidas = multas.filter(m => !m.pagado);
+    const multas = movs.filter(m => m.tipo === "multa");
     const gastos = movs.filter(m => m.tipo === "gasto");
     const saldo = Math.round(boteSaldo(movs) * 100) / 100;
 
@@ -3407,7 +3409,7 @@
         <div class="bh-k">Hay en el bote</div>
         <div class="bh-v">${euros(saldo)}</div>
         <button type="button" class="bh-tarro" aria-label="Agitar el bote"><canvas></canvas></button>
-        <div class="bh-pie"><span>Por cobrar <b>${euros(suma(debidas))}</b></span><span>Gastado <b>${euros(suma(gastos))}</b></span></div>
+        <div class="bh-pie"><span>En multas <b>${euros(suma(multas))}</b></span><span>Gastado <b>${euros(suma(gastos))}</b></span></div>
       </div>`);
     view.appendChild(hero);
     montarTarro(hero, saldo);
@@ -3420,42 +3422,22 @@
     acc.querySelector("[data-otro]").addEventListener("click", () => requireAdmin(openMovimientoSheet));
     view.appendChild(acc);
 
-    // Quién debe
-    view.appendChild(el(`<div class="section-title">Quién debe</div>`));
+    // Lo que lleva cada uno
     const porPid = new Map();
-    multas.forEach(m => { const d = porPid.get(m.pid) || { pid: m.pid, nombre: m.nombre, debe: 0, n: 0, total: 0 }; d.total += m.importe; d.n++; if (!m.pagado) d.debe += m.importe; porPid.set(m.pid, d); });
-    const deudores = [...porPid.values()].filter(d => d.debe > 0).sort((a, b) => b.debe - a.debe);
-    if (!deudores.length) {
-      view.appendChild(el(`<div class="card bote-vacio">${multas.length ? "Todo el mundo está al día." : "Todavía no hay multas. Cuando alguien se lleve una técnica o llegue tarde, apúntala aquí."}</div>`));
-    } else {
-      const lista = el(`<div class="card bote-lista"></div>`), tope = deudores[0].debe;
-      deudores.forEach(d => {
-        const p = getPlayer(d.pid);
-        const f = el(`
-          <div class="bote-fila">
-            <div class="ri-av">${p ? caraAvatar(p) : ""}</div>
-            <div class="bf-t"><b>${esc(p ? p.name : d.nombre)}</b><span>${d.n} multa${d.n === 1 ? "" : "s"}, ${euros(d.total)} en total</span><span class="bf-bar"><i style="width:${Math.round(d.debe / tope * 100)}%"></i></span></div>
-            <div class="bf-v debe">${euros(d.debe)}</div>
-            <button type="button" class="btn btn-sm btn-ghost">Cobrar</button>
-          </div>`);
-        f.querySelector("button").addEventListener("click", () => requireAdmin(() => confirmDialog(
-          "Cobrar a " + (p ? p.name : d.nombre), `Se marcan como pagadas todas sus multas pendientes: ${euros(d.debe)} al bote.`, "Ha pagado", () => {
-            guardarBote({ movs: boteMovs().map(m => m.tipo === "multa" && m.pid === d.pid && !m.pagado ? { ...m, pagado: true, pagadoEl: hoyISO() } : m) });
-            toast(euros(d.debe) + " al bote");
-          })));
-        lista.appendChild(f);
-      });
-      view.appendChild(lista);
-    }
-
+    multas.forEach(m => { const d = porPid.get(m.pid) || { pid: m.pid, nombre: m.nombre, n: 0, total: 0 }; d.total += m.importe; d.n++; porPid.set(m.pid, d); });
+    view.appendChild(el(`<div class="section-title">Cuánto lleva cada uno</div>`));
+    if (!multas.length) view.appendChild(el(`<div class="card bote-vacio">Todavía no hay multas. Cuando alguien se lleve una técnica o llegue tarde, apúntala aquí.</div>`));
     // Los más multados y días sin multas
     if (multas.length) {
-      view.appendChild(el(`<div class="section-title">Los más multados</div>`));
-      const top = [...porPid.values()].sort((a, b) => b.total - a.total || b.n - a.n).slice(0, 3);
+      const todos = [...porPid.values()].sort((a, b) => b.total - a.total || b.n - a.n), top = todos.slice(0, 3);
       const orden = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i);
       view.appendChild(el(`<div class="bote-podio">${orden.map(i => {
         const d = top[i], p = getPlayer(d.pid);
         return `<div class="bp p${i + 1}"><div class="ri-av">${p ? caraAvatar(p) : ""}</div><b>${esc(p ? p.name : d.nombre)}</b><div class="bp-col" style="--h:${Math.round(128 * d.total / top[0].total)}px">${euros(d.total)}<span>${d.n} multa${d.n === 1 ? "" : "s"}</span></div></div>`;
+      }).join("")}</div>`));
+      if (todos.length > 3) view.appendChild(el(`<div class="card bote-lista" style="margin-bottom:12px">${todos.slice(3).map(d => {
+        const p = getPlayer(d.pid);
+        return `<div class="bote-fila"><div class="ri-av">${p ? caraAvatar(p) : ""}</div><div class="bf-t"><b>${esc(p ? p.name : d.nombre)}</b><span>${d.n} multa${d.n === 1 ? "" : "s"}</span><span class="bf-bar"><i style="width:${Math.round(d.total / top[0].total * 100)}%"></i></span></div><div class="bf-v debe">${euros(d.total)}</div></div>`;
       }).join("")}</div>`));
       const dia = (iso) => Math.round(Date.parse(iso + "T12:00Z") / 864e5);
       const fechas = [...new Set(multas.map(m => dia(m.fecha)))].sort((a, b) => a - b), dias = Math.max(0, dia(hoyISO()) - fechas[fechas.length - 1]);
@@ -3481,7 +3463,6 @@
         const f = el(`
           <button type="button" class="bote-fila toca">
             <div class="bf-t"><b>${esc(multa ? (p ? p.name : m.nombre) : m.concepto)}</b><span>${multa ? esc(m.concepto) + ", " : m.tipo === "gasto" ? "Gasto, " : "Ingreso, "}${fechaCorta(m.fecha)}</span></div>
-            ${multa ? `<span class="bf-e ${m.pagado ? "ok" : ""}">${m.pagado ? "Pagada" : "Pendiente"}</span>` : ""}
             <div class="bf-v ${m.tipo === "gasto" ? "sale" : ""}">${m.tipo === "gasto" ? "−" : ""}${euros(m.importe)}</div>
           </button>`);
         f.addEventListener("click", () => requireAdmin(() => openDetalleMov(m)));
@@ -3504,7 +3485,6 @@
       <div class="field"><label>Por qué</label><div class="bote-motivos">${tarifas.map((t, i) => `<button type="button" data-t="${i}" aria-pressed="false">${esc(t.nombre)} <b>${euros(t.importe)}</b></button>`).join("")}<button type="button" data-t="otro" aria-pressed="false">Otro</button></div></div>
       <div class="field" id="mu-otro" hidden><label>Motivo</label><input type="text" id="mu-txt" maxlength="40"></div>
       <div class="bote-dos"><div class="field"><label>Importe (€)</label><input type="text" inputmode="decimal" id="mu-imp"></div><div class="field"><label>Fecha</label><input type="date" id="mu-fecha" value="${hoyISO()}"></div></div>
-      <label class="checkbox-row bote-check"><input type="checkbox" id="mu-pag"><span>Ya la ha pagado</span></label>
       <div class="bote-err" id="mu-err" role="alert"></div>
       <button type="button" class="btn btn-primary btn-block" id="mu-ok">Apuntar</button>
     `, { onMount(root) {
@@ -3524,8 +3504,7 @@
         const concepto = motivo === "otro" ? $("#mu-txt").value.trim() : motivo !== null ? tarifas[motivo].nombre : "", importe = leerImporte($("#mu-imp").value), fecha = $("#mu-fecha").value;
         const falta = !sel.size ? "Elige al menos a un jugador." : motivo === null ? "Elige el motivo." : !concepto ? "Escribe el motivo." : importe === null ? "Pon un importe mayor que cero." : !fecha ? "Pon la fecha." : "";
         if (falta) { $("#mu-err").textContent = falta; return; }
-        const pagado = $("#mu-pag").checked;
-        const nuevas = jug.filter(p => sel.has(p.id)).map(p => ({ id: uid(), tipo: "multa", pid: p.id, nombre: p.name, concepto, importe, fecha, pagado, ...(pagado ? { pagadoEl: hoyISO() } : {}), ts: Date.now() }));
+        const nuevas = jug.filter(p => sel.has(p.id)).map(p => ({ id: uid(), tipo: "multa", pid: p.id, nombre: p.name, concepto, importe, fecha, ts: Date.now() }));
         closeModal();
         tarro.retraso = 2300; // las monedas esperan a que termine el multazo
         guardarBote({ movs: [...boteMovs(), ...nuevas] });
@@ -3560,14 +3539,9 @@
     const multa = m.tipo === "multa", p = m.pid && getPlayer(m.pid);
     openSheet(`
       <h3 class="modal-title">${esc(multa ? (p ? p.name : m.nombre) : m.concepto)}</h3>
-      <p class="hint" style="margin-bottom:18px">${multa ? esc(m.concepto) + ", " : ""}${euros(m.importe)}, ${fechaCorta(m.fecha)}${multa ? (m.pagado ? ". Pagada" + (m.pagadoEl ? " el " + fechaCorta(m.pagadoEl) : "") + "." : ". Pendiente de pago.") : "."}</p>
-      ${multa ? `<button type="button" class="btn ${m.pagado ? "btn-ghost" : "btn-primary"} btn-block" id="dm-pag" style="margin-bottom:10px">${m.pagado ? "Marcar como pendiente" : "Marcar como pagada"}</button>` : ""}
+      <p class="hint" style="margin-bottom:18px">${multa ? esc(m.concepto) + ", " : ""}${euros(m.importe)}, ${fechaCorta(m.fecha)}.</p>
       <button type="button" class="btn btn-danger btn-block" id="dm-del">Borrar</button>
     `, { onMount(root) {
-      root.querySelector("#dm-pag")?.addEventListener("click", () => {
-        closeModal();
-        guardarBote({ movs: boteMovs().map(x => { if (x.id !== m.id) return x; const { pagadoEl, ...r } = x; return m.pagado ? { ...r, pagado: false } : { ...r, pagado: true, pagadoEl: hoyISO() }; }) });
-      });
       root.querySelector("#dm-del").addEventListener("click", () => confirmDialog("Borrar movimiento", "Desaparece del bote y no se puede recuperar.", "Borrar", () => { guardarBote({ movs: boteMovs().filter(x => x.id !== m.id) }); toast("Borrado"); }, true));
     } });
   }

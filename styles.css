@@ -1510,7 +1510,6 @@ table.standings { width: 100%; border-collapse: separate; border-spacing: 0; fon
 .bf-t span { display: block; margin-top: 3px; font-size: 13px; color: var(--text-secondary); }
 .bf-v { font: 900 24px/1 var(--titular); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bf-v.debe { color: var(--accent); } .bf-v.sale { color: var(--critical); }
-.bf-e { font-size: 12.5px; font-weight: 600; color: var(--accent-2); } .bf-e.ok { color: var(--good); }
 .bote-quien { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
 .bote-quien button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; background: none; border: 2px solid transparent; border-radius: var(--radius-m); color: var(--text-secondary); font: 600 12.5px Roboto, sans-serif; cursor: pointer; }
 .bote-quien button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--text-primary); }
@@ -1520,7 +1519,6 @@ table.standings { width: 100%; border-collapse: separate; border-spacing: 0; fon
 .bote-motivos button b { margin-left: 4px; color: var(--accent-2); }
 .bote-motivos button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--ink); } .bote-motivos button[aria-pressed="true"] b { color: inherit; }
 .bote-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.bote-check { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 15px; cursor: pointer; }
 .bote-err { min-height: 20px; margin-bottom: 8px; font-size: 14px; color: var(--critical); }
 .bote-tar { display: grid; grid-template-columns: 1fr 76px 42px; gap: 8px; margin-bottom: 8px; align-items: center; }
 
