@@ -975,12 +975,12 @@
     const posClass = (e) => nEq < 6 ? "" : e.puesto === 1 ? "pos-1" : (e.puesto === 2 || e.puesto === 3) ? "pos-top" : e.puesto > nEq - 2 ? "pos-bottom" : "";
     const mio = (c.equipo || "").toUpperCase();
     const wrap = el(`
-      <div class="table-wrap no-fade"><table class="stats-table standings">
-        <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>PF</th><th>PC</th><th>Pts</th></tr></thead>
+      <div class="clasif"><table class="standings">
+        <thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th class="ancha">PF</th><th class="ancha">PC</th><th>Dif</th><th>Pts</th></tr></thead>
         <tbody>${c.clasificacion.map(e => `
           <tr class="${[e.nombre.toUpperCase() === mio ? "mine" : "", posClass(e)].join(" ").trim()}">
-            <td>${e.puesto ?? ""}</td><td>${esc(e.nombre)}</td><td>${e.pj}</td><td>${e.pg}</td><td>${e.pp}</td>
-            <td>${e.pf}</td><td>${e.pc}</td><td><b>${e.puntos}</b></td>
+            <td><i>${e.puesto ?? ""}</i></td><td>${esc(e.nombre)}</td><td>${e.pj}</td><td>${e.pg}</td><td>${e.pp}</td>
+            <td class="ancha">${e.pf}</td><td class="ancha">${e.pc}</td><td>${fmtSigned(e.pf - e.pc)}</td><td>${e.puntos}</td>
           </tr>`).join("")}
         </tbody></table></div>`);
     wrap.querySelectorAll("tbody tr").forEach((tr, i) => {
@@ -1344,7 +1344,7 @@
     function rng(s){let h=7;for(const c of s)h=h*31+c.charCodeAt(0)>>>0;return()=>{h=(h*1664525+1013904223)>>>0;return h/4294967296}}
     function lock(x0,y0,x1,y1,w,b,c,o){const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,mx=x0+dx*.5+nx*b,my=y0+dy*.5+ny*b;
      return `<path d="M${pt(x0-nx*w*.35,y0-ny*w*.35)}Q${pt(mx-nx*w*.62,my-ny*w*.62)} ${pt(x1,y1)}Q${pt(mx+nx*w*.62,my+ny*w*.62)} ${pt(x0+nx*w*.35,y0+ny*w*.35)}Z" fill="${c}"${o?` opacity="${o}"`:''}/>`}
-    function head(name){
+    function head(name,cuerpo){
      const q=P[name],S=SKIN[q.skin],R=rng(name),f={};
      const ex=(k,a=1.35)=>M[k]+(q[k]-M[k])*a;
      for(const k in M)f[k]=ex(k,/chin$|mouthY|noseY/.test(k)?1.15:1.3);
@@ -1353,7 +1353,7 @@
      const face=[[0,top-.48],...half,...half.slice().reverse().map(([a,b])=>[-a,b])].map(([a,b])=>[X(a),Y(b)]);
      const F=spline(face,true,.55);
      const cy0=Y(f.chin),nk=f.jawW/2*.74*U;
-     let o=`<path d="M${pt(CX-nk,cy0-44)}L${pt(CX-nk-2,cy0+14)}Q${pt(CX-nk-12,cy0+26)} ${pt(CX-64,cy0+44)}L${pt(CX+64,cy0+44)}Q${pt(CX+nk+12,cy0+26)} ${pt(CX+nk+2,cy0+14)}L${pt(CX+nk,cy0-44)}Z" fill="${S.b}"/><path d="M${pt(CX-nk,cy0-30)}Q${pt(CX,cy0+34)} ${pt(CX+nk,cy0-30)}L${pt(CX+nk+2,cy0+14)}Q${pt(CX+10,cy0+34)} ${pt(CX-nk,cy0-4)}Z" fill="${S.d}" opacity=".6"/>`+jersey(cy0,nk);
+     let o=`<path d="M${pt(CX-nk,cy0-44)}L${pt(CX-nk-2,cy0+14)}Q${pt(CX-nk-12,cy0+26)} ${pt(CX-64,cy0+44)}L${pt(CX+64,cy0+44)}Q${pt(CX+nk+12,cy0+26)} ${pt(CX+nk+2,cy0+14)}L${pt(CX+nk,cy0-44)}Z" fill="${S.b}"/><path d="M${pt(CX-nk,cy0-30)}Q${pt(CX,cy0+34)} ${pt(CX+nk,cy0-30)}L${pt(CX+nk+2,cy0+14)}Q${pt(CX+10,cy0+34)} ${pt(CX-nk,cy0-4)}Z" fill="${S.d}" opacity=".6"/>`+(cuerpo?"":jersey(cy0,nk,S));
      // orejas
      for(const s of [-1,1]){const ex=X(s*hw*.97),ey=Y(.14);o+=`<path d="M${pt(ex-s*3,ey-18)}C${pt(ex+s*9,ey-25)} ${pt(ex+s*15,ey-12)} ${pt(ex+s*12,ey+2)}C${pt(ex+s*10,ey+15)} ${pt(ex+s*3,ey+22)} ${pt(ex-s*3,ey+17)}Z" fill="${s>0?S.s:S.b}"/><path d="M${pt(ex+s*1,ey-13)}C${pt(ex+s*8,ey-17)} ${pt(ex+s*10,ey-6)} ${pt(ex+s*6,ey+5)}" stroke="${S.d}" stroke-width="2" fill="none" opacity=".55" stroke-linecap="round"/>`}
      // cara + volumen
@@ -1419,11 +1419,12 @@
       for(const s of[-1,1]){const x=u=>X(s*(ec+.03)+s*u);const g=`M${pt(x(-gw*.84),Y(y0+.06))}Q${pt(x(0),Y(y0-.09))} ${pt(x(gw),Y(y0))}C${pt(x(gw*1.02),Y(y1*.7))} ${pt(x(gw*.5),Y(y1))} ${pt(x(0),Y(y1))}C${pt(x(-gw*.62),Y(y1))} ${pt(x(-gw*.9),Y(y1*.55))} ${pt(x(-gw*.84),Y(y0+.06))}Z`;
        o+=`<path d="${g}" fill="url(#gl)" stroke="#8d949c" stroke-width="4.4" stroke-linejoin="round"/><path d="${g}" fill="none" stroke="#d3d9de" stroke-width="1" opacity=".8"/><path d="M${pt(x(-.28),Y(-.12))}L${pt(x(-.1),Y(-.14))}L${pt(x(-.26),Y(.16))}Z" fill="#fff" opacity=".22"/><path d="M${pt(x(gw),Y(y0+.06))}L${pt(X(s*hw*1.02),Y(y0+.1))}" stroke="#8d949c" stroke-width="4.5" stroke-linecap="round"/>`}
       o+=`<path d="M${pt(X(-(ec+.03-gw*.84)),Y(y0+.1))}Q${pt(X(0),Y(y0-.06))} ${pt(X(ec+.03-gw*.84),Y(y0+.1))}" stroke="#8d949c" stroke-width="4.4" fill="none"/>`}
-     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><defs><linearGradient id="js" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stop-color="#ff9a3d"/><stop offset=".5" stop-color="#ff7417"/><stop offset="1" stop-color="#d94d06"/></linearGradient><linearGradient id="sk" x1="0" y1="0" x2="1" y2=".35"><stop offset="0" stop-color="${S.h}"/><stop offset=".4" stop-color="${S.b}"/><stop offset="1" stop-color="${S.s}"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a26"/><stop offset="1" stop-color="#6d5664"/></linearGradient><clipPath id="fc"><path d="${F}"/></clipPath><filter id="b1" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter><filter id="b2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter><filter id="b3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>${o}</svg>`;
+     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><defs><linearGradient id="js" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stop-color="#31353f"/><stop offset=".5" stop-color="#1f222a"/><stop offset="1" stop-color="#101217"/></linearGradient><linearGradient id="sk" x1="0" y1="0" x2="1" y2=".35"><stop offset="0" stop-color="${S.h}"/><stop offset=".4" stop-color="${S.b}"/><stop offset="1" stop-color="${S.s}"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a26"/><stop offset="1" stop-color="#6d5664"/></linearGradient><clipPath id="fc"><path d="${F}"/></clipPath><filter id="b1" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter><filter id="b2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter><filter id="b3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>${o}</svg>`;
     }
-    function jersey(c,nk){const t=c+16,n=nk+9;
-     const body=`M${pt(CX-n-3,t)}C${pt(CX-n-22,t+9)} ${pt(CX-92,t+10)} ${pt(CX-106,t+28)}C${pt(CX-114,t+40)} ${pt(CX-118,t+60)} ${pt(CX-120,t+110)}L${pt(CX+120,t+110)}C${pt(CX+118,t+60)} ${pt(CX+114,t+40)} ${pt(CX+106,t+28)}C${pt(CX+92,t+10)} ${pt(CX+n+22,t+9)} ${pt(CX+n+3,t)}C${pt(CX+n-6,t+28)} ${pt(CX-n+6,t+28)} ${pt(CX-n-3,t)}Z`;
-     return `<path d="${body}" fill="url(#js)"/><path d="M${pt(CX-n-3,t)}C${pt(CX-n+6,t+28)} ${pt(CX+n-6,t+28)} ${pt(CX+n+3,t)}" fill="none" stroke="#14171f" stroke-width="6" stroke-linecap="round"/><path d="M${pt(CX-n-9,t+3)}C${pt(CX-n+2,t+37)} ${pt(CX+n-2,t+37)} ${pt(CX+n+9,t+3)}" fill="none" stroke="#fff" stroke-width="2" opacity=".85" stroke-linecap="round"/><path d="M${pt(CX-84,t+110)}C${pt(CX-76,t+66)} ${pt(CX-80,t+40)} ${pt(CX-90,t+19)}M${pt(CX+84,t+110)}C${pt(CX+76,t+66)} ${pt(CX+80,t+40)} ${pt(CX+90,t+19)}" stroke="#a93a05" stroke-width="2.4" fill="none" opacity=".7"/>`}
+    function jersey(c,nk,S){const t=c+16,n=nk+9;
+     const hombros=`M${pt(CX-n-3,t-4)}C${pt(CX-n-22,t+7)} ${pt(CX-92,t+8)} ${pt(CX-106,t+28)}C${pt(CX-114,t+40)} ${pt(CX-118,t+60)} ${pt(CX-120,t+110)}L${pt(CX+120,t+110)}C${pt(CX+118,t+60)} ${pt(CX+114,t+40)} ${pt(CX+106,t+28)}C${pt(CX+92,t+8)} ${pt(CX+n+22,t+7)} ${pt(CX+n+3,t-4)}Z`;
+     const cam=`M${pt(CX-n-10,t+4)}L${pt(CX-n-31,t+10)}C${pt(CX-n-22,t+40)} ${pt(CX-n-28,t+70)} ${pt(CX-n-40,t+110)}L${pt(CX+n+40,t+110)}C${pt(CX+n+28,t+70)} ${pt(CX+n+22,t+40)} ${pt(CX+n+31,t+10)}L${pt(CX+n+10,t+4)}Q${pt(CX+n-8,t+30)} ${pt(CX,t+38)}Q${pt(CX-n+8,t+30)} ${pt(CX-n-10,t+4)}Z`;
+     return `<path d="${hombros}" fill="${S.b}"/><path d="M${pt(CX+60,t+6)}L${pt(CX+106,t+28)}L${pt(CX+120,t+110)}L${pt(CX+84,t+110)}Z" fill="${S.s}"/><path d="${cam}" fill="url(#js)" stroke="#07080b" stroke-width="3"/>`}
     function hair(q,f,hw,R,S,X,Y,F){
      const st=q.style,[c,l,d]=q.hair,v=st.vol/U,side=st.long?.2:.08,sw=st.sweep||0;
      const hl=u=>-1.0+Math.abs(u/hw)**3*.5; // línea de nacimiento del pelo
@@ -1465,12 +1466,12 @@
      // patillas en los peinados largos
      if(st.long)for(const s of[-1,1])for(let k=0;k<2;k++)o+=lock(X(s*hw*(.92+k*.035)),Y(-.9),X(s*hw*(.94+k*.045)),Y(side+.1-k*.09),9,s*-4,k%2?c:d);
      return o}
-    return { P, head };
+    return { P, SKIN, head };
   })();
   const normNombre = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim();
   const clavePersona = (p) => { const n = normNombre(p.name); return RETRATOS.P[n] ? n : n.split(" ")[0]; };
   // Jugador sin retrato todavía: silueta con la camiseta del equipo.
-  const SILUETA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><path d="M96 160h48v60H96z" fill="#39404f"/><path d="M0 330C4 250 20 226 84 212q36 30 72 0c64 14 80 38 84 118z" fill="#ff7a1a"/><path d="M84 212q36 30 72 0" fill="none" stroke="#14171f" stroke-width="6"/><path d="M120 34c36 0 52 26 50 66-2 46-24 84-50 84s-48-38-50-84c-2-40 14-66 50-66z" fill="#4a5263"/></svg>`;
+  const SILUETA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 2 220 252" width="440" height="504"><path d="M96 160h48v60H96z" fill="#39404f"/><path d="M0 330C4 250 20 226 84 212q36 30 72 0c64 14 80 38 84 118z" fill="#1f222a"/><path d="M84 212q36 30 72 0" fill="none" stroke="#14171f" stroke-width="6"/><path d="M120 34c36 0 52 26 50 66-2 46-24 84-50 84s-48-38-50-84c-2-40 14-66 50-66z" fill="#4a5263"/></svg>`;
   const retratoCache = {};
   function avatarSVG(p) {
     const k = clavePersona(p);
@@ -1503,6 +1504,61 @@
     im.src = retratoCache[k];
   }
 
+  /* ---------- Jugador de cuerpo entero ----------
+     Mismo retrato, de pie, con la equipación negra y el balón bajo el brazo.
+     El rótulo y los números son trazos: una imagen SVG no puede usar fuentes web. */
+  const CUERPO = (() => {
+    // Letras de la equipación: trazos de bloque, sin depender de ninguna fuente
+    const LET={C:'M9 3.5L7 1H3L1 3.5V10.5L3 13H7L9 10.5',H:'M1 0V14M9 0V14M1 7H9',A:'M1 14V4L4 1H6L9 4V14M1 8.5H9',V:'M1 0V8L5 13L9 8V0',L:'M1 0V13H9',I:'M5 0V14M2 1H8M2 13H8',T:'M0 1H10M5 1V14',R:'M1 14V1H7L9 3V5.5L7 7.5H1M5.5 7.5L9 14',O:'M3 1H7L9 3.5V10.5L7 13H3L1 10.5V3.5Z',S:'M9 3.5L7 1H3L1 3.5V5L3 7H7L9 9V10.5L7 13H3L1 10.5',
+    0:'M3 1H7L9 3.5V10.5L7 13H3L1 10.5V3.5Z',1:'M2 3.5L5 1V13M1.5 13H8.5',2:'M1 4V3L3 1H7L9 3V5.5L1 12V13H9',3:'M1 3L3 1H7L9 3V5L7 7H4M7 7L9 9V11L7 13H3L1 11',4:'M7 14V1L1 8.5V10H9.5',5:'M9 1H1.5V6H7L9 8V11L7 13H3L1 11',6:'M9 3L7 1H3L1 3.5V10.5L3 13H7L9 11V8.5L7 6.5H1',7:'M1 3V1H9V3L4.5 14',8:'M3 1H7L9 3V5L7 7H3L1 5V3ZM3 7L1 9V11L3 13H7L9 11V9L7 7',9:'M1 11L3 13H7L9 10.5V3.5L7 1H3L1 3V5.5L3 7.5H9'};
+    // arco: cuánto suben las letras del centro
+    const AN={I:9,1:11};
+    function rotulo(txt,cx,y,h,o={}){const k=h/14,esp=o.esp||13,w=[...txt].map(c=>(AN[c]||esp)*k),tot=w.reduce((a,b)=>a+b,0),arc=o.arco||0;let x=cx-tot/2,s='';[...txt].forEach((ch,i)=>{const c=x+w[i]/2,t=(c-cx)/(tot/2);x+=w[i];s+=`<path transform="translate(${(c-5*k).toFixed(1)} ${(y+arc*t*t).toFixed(1)}) rotate(${(Math.atan(4*arc*t/tot)*57.3).toFixed(1)} ${(5*k).toFixed(1)} ${(7*k).toFixed(1)}) scale(${k.toFixed(3)})" d="${LET[ch]||''}"/>`});return `<g fill="none" stroke="${o.c||'#f4f5f7'}" stroke-width="${o.g||2.6}" stroke-linejoin="miter">${s}</g>`}
+    function cuerpo(S,num,headSVG){
+     const sk='url(#pk)';
+     const L=(d,w,c)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+     const pierna=(m)=>`<g transform="${m?'translate(400 0) scale(-1 1)':''}">
+      <path d="M146 520C140 590 142 625 148 655C143 690 148 740 156 778H186C190 740 196 700 190 658C196 620 200 570 198 520Z" fill="${m?S.s:S.b}"/>
+      <path d="M176 520C182 590 180 625 182 655C186 700 180 745 176 778H186C190 740 196 700 190 658C196 620 200 570 198 520Z" fill="${m?S.d:S.s}" opacity=".6"/>
+      <path d="M154 640Q166 632 180 641M156 662Q167 670 180 661" stroke="${S.d}" stroke-width="2.5" fill="none" opacity=".5" stroke-linecap="round"/>
+      <path d="M152 738C153 756 155 770 156 782H187C189 768 190 752 190 738Z" fill="#f4f5f7"/><path d="M152 746H190" stroke="#14171f" stroke-width="4"/>
+      <path d="M154 776C150 792 128 802 122 818C120 827 124 832 132 832H188C193 832 195 828 194 820C193 804 191 790 188 776C178 784 164 784 154 776Z" fill="#1b1e26"/>
+      <path d="M122 820C120 830 124 836 133 836H188C194 836 196 830 194 820C170 827 146 826 122 820Z" fill="#f4f5f7"/>
+      <path d="M146 797L158 805M153 790L166 798M136 806L148 813" stroke="#f4f5f7" stroke-width="2.6" stroke-linecap="round"/><path d="M170 812C178 808 186 798 189 790" stroke="#ff6b1a" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
+     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 0 320 850" width="480" height="1275"><defs>
+     <linearGradient id="cam" x1="0" x2="1" y2=".2"><stop offset="0" stop-color="#232630"/><stop offset=".35" stop-color="#31353f"/><stop offset=".7" stop-color="#1c1f27"/><stop offset="1" stop-color="#101217"/></linearGradient>
+     <linearGradient id="pan" x1="0" x2="1" y2=".3"><stop offset="0" stop-color="#1b1d2a"/><stop offset=".4" stop-color="#262938"/><stop offset="1" stop-color="#0d0e15"/></linearGradient>
+     <radialGradient id="bal" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#ffa35a"/><stop offset=".5" stop-color="#e8711f"/><stop offset="1" stop-color="#8f3a08"/></radialGradient>
+     <filter id="d3" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+     ${pierna(0)}${pierna(1)}
+     <path d="M124 428C118 480 116 540 120 590C146 600 176 598 197 590L200 500L203 590C224 598 254 600 280 590C284 540 282 480 276 428Z" fill="url(#pan)"/>
+     <path d="M197 590L200 486L203 590" fill="#07080c"/><path d="M128 440C122 490 122 545 125 590M272 440C278 490 278 545 275 590" stroke="#f4f5f7" stroke-width="3" fill="none" opacity=".9"/><path d="M150 460Q166 520 152 592M246 470Q232 530 250 592" stroke="#000" stroke-width="7" opacity=".3" fill="none" filter="url(#d3)"/>
+     <path d="M262 236C292 238 306 262 308 300C310 340 316 372 314 404C312 436 308 462 306 484L284 480C284 452 284 428 282 404C278 372 268 340 262 306Z" fill="${S.s}"/><path d="M296 252C306 290 304 340 312 400C310 436 308 462 306 484L298 482C300 440 302 410 298 380C292 340 296 300 286 256Z" fill="${S.d}" opacity=".5"/>
+     <path d="M283 474C279 490 279 508 285 520C289 528 300 530 305 522C311 511 310 494 307 478Z" fill="${S.s}"/><path d="M285 492C279 500 279 510 283 516M293 528C292 518 292 510 293 502M301 526C301 516 301 510 301 504" stroke="${S.d}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".75"/>
+     <path d="M167 180V214C163 228 150 232 128 238C108 244 98 262 94 290L130 320H270L306 290C302 262 292 244 272 238C250 232 237 228 233 214V180Z" fill="${S.b}"/>
+     <path d="M172 196Q200 246 228 196V216Q214 244 200 246Q186 244 172 216Z" fill="${S.d}" opacity=".55"/>
+     <path d="M150 231C142 234 136 236 130 238C136 276 132 306 118 330C120 372 122 406 120 440C170 452 230 452 280 440C278 406 280 372 282 330C268 306 264 276 270 238C264 236 258 234 250 231C240 258 220 276 200 282C180 276 160 258 150 231Z" fill="url(#cam)"/>
+     <path d="M150 231C160 258 180 276 200 282C220 276 240 258 250 231" fill="none" stroke="#08090c" stroke-width="5.5"/><path d="M130 238C136 276 132 306 118 330M270 238C264 276 268 306 282 330" stroke="#08090c" stroke-width="4" fill="none"/>
+     <path d="M140 340Q152 390 136 440M262 330Q250 390 266 440" stroke="#000" stroke-width="9" opacity=".35" fill="none" filter="url(#d3)"/><path d="M158 300Q168 370 156 438" stroke="#7a8090" stroke-width="7" opacity=".25" fill="none" filter="url(#d3)"/>
+     ${rotulo('CHAVALITROS',202,301,13.5,{arco:7,esp:12.2,g:3.1})}${num===''?'':rotulo(String(num),200,330,64,{esp:12.8,g:3.2})}
+     <circle cx="104" cy="420" r="49" fill="url(#bal)"/><g fill="none" stroke="#2a1205" stroke-width="3.2"><circle cx="104" cy="420" r="49"/><path d="M58 404Q104 424 151 406M92 373Q112 420 96 468M66 389Q92 418 72 456M132 380Q114 420 140 453"/></g>
+     <path d="M138 236C108 238 94 262 90 300C86 332 70 356 64 384C60 404 66 424 78 440L98 428C92 412 92 402 98 388C112 360 130 336 136 306Z" fill="${S.b}"/><path d="M134 300C128 336 110 360 97 388C92 402 92 412 98 428L91 432C84 414 84 402 90 386C102 356 122 334 128 290Z" fill="${S.s}" opacity=".8"/>
+     <path d="M74 430C76 444 86 458 100 464C108 467 118 468 122 463C125 458 119 454 112 452C120 452 127 450 126 444C125 439 116 440 108 438C112 434 104 426 96 424Z" fill="${S.b}"/><path d="M112 452C106 452 100 449 96 445M108 438C103 438 99 436 96 433" stroke="${S.d}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+     <svg x="92" y="-2" width="216" height="209" viewBox="10 2 220 213">${headSVG}</svg></svg>`}
+    return cuerpo;
+  })();
+  function jugadorEntero(p) {
+    const k = clavePersona(p), q = RETRATOS.P[k];
+    const cabeza = (q ? RETRATOS.head(k, true) : SILUETA).replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+    const src = "data:image/svg+xml," + encodeURIComponent(CUERPO(RETRATOS.SKIN[q ? q.skin : "mid"], p.number ?? "", cabeza));
+    return `<img src="${src}" alt="" draggable="false">`;
+  }
+  // Foto de la carta: el jugador real recortado con la camiseta; si no hay, el dibujo.
+  function fotoCarta(p) {
+    const f = (window.BS_FOTOS || {})[clavePersona(p)];
+    return f ? `<img class="fc-foto" src="${f}" alt="" draggable="false">` : avatarSVG(p);
+  }
+
   /* ---------- Banderas ---------- */
   // Banderas oficiales (Wikimedia Commons, dominio público), 640 px.
   const BANDERAS = {
@@ -1530,7 +1586,8 @@
               <div class="fc-flag">${bandera(p)}</div>
               <div class="fc-num">${p.number !== undefined && p.number !== null ? "#" + esc(p.number) : ""}</div>
             </div>
-            <div class="fc-avatar">${avatarSVG(p)}</div>
+            <div class="fc-avatar">${fotoCarta(p)}</div>
+            <div class="fc-panel"></div>
             ${rt && rt.top ? `<div class="fc-crown" title="Mejor valoración del equipo">★</div>` : ""}
             <div class="fc-name">${esc(p.name.toUpperCase())}</div>
             <div class="fc-line"></div>
@@ -1539,6 +1596,20 @@
         </div>
       </div>`;
   }
+
+  // Destello de las cartas: pasa por una sola carta visible cada vez y se para
+  // mientras se hace scroll, para que no cueste nada.
+  let ultimoScroll = 0, turnoBrillo = 0;
+  window.addEventListener("scroll", () => { ultimoScroll = Date.now(); }, { passive: true });
+  setInterval(() => {
+    if (document.hidden || Date.now() - ultimoScroll < 350) return;
+    const raiz = document.querySelector(".wk") || document;
+    const vis = [...raiz.querySelectorAll(".fcard:not(.nodata)")].filter(x => { const r = x.getBoundingClientRect(); return r.width && r.top < innerHeight - 90 && r.bottom > 90; });
+    if (!vis.length) return;
+    const x = vis[turnoBrillo++ % vis.length];
+    x.classList.add("brilla");
+    setTimeout(() => x.classList.remove("brilla"), 1150);
+  }, 1300);
 
   // Inclinación 3D + reflejo siguiendo el dedo / ratón
   function initCardTilt(root) {
@@ -1596,6 +1667,7 @@
   /* ---------- Presentación del jugador ("caminante") ----------
      La carta gira, se van viendo bandera, posición y valoración, el jugador
      sale de entre el humo y la carta da la vuelta. Un toque salta al final. */
+  const presentados = new Set((() => { try { return JSON.parse(localStorage.getItem("bs_presentados")) || []; } catch (e) { return []; } })());
   let cerrarPresentacion = () => {};
   function presentarJugador(p, rt, { verFicha } = {}) {
     cerrarPresentacion();
@@ -1609,7 +1681,7 @@
           <div class="wk-pos">${esc(p.position || "Jugador")}</div>
           <div class="wk-ovr">${rt ? rt.ovr : "--"}</div>
         </div>
-        <div class="wk-player"><div class="wk-step">${avatarSVG(p)}</div></div>
+        <div class="wk-player"><div class="wk-step">${jugadorEntero(p)}</div></div>
         <div class="wk-smoke"><i></i><i></i><i></i><i></i></div>
         <div class="wk-cardbox"><div class="wk-card">
           <div class="wk-front">${playerCard(p, rt, { big: true })}</div>
@@ -1654,7 +1726,7 @@
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { saltar(); return; }
     // 1 gira la carta · 2 pistas · 3 sale el jugador · 4 la carta da la vuelta · 5 fin
     pasar(1);
-    [[2, 1000], [3, 2900], [4, 4700], [5, 5900]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
+    [[2, 1000], [3, 2900], [4, 5000], [5, 6200]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
   }
 
   /* ---------- Vista: Plantilla en cartas ---------- */
@@ -1694,7 +1766,14 @@
       sorted.forEach((p, i) => {
         const w = el(playerCard(p, ratings[p.id]));
         w.style.setProperty("--d", (i * 60) + "ms");
-        w.addEventListener("click", () => presentarJugador(p, ratings[p.id], { verFicha: () => go("/player/" + p.id) }));
+        w.addEventListener("click", () => {
+          // La presentación solo sale sola la primera vez; después, directo a su
+          // ficha (y allí se repite tocando la carta).
+          if (presentados.has(p.id)) { go("/player/" + p.id); return; }
+          presentados.add(p.id);
+          try { localStorage.setItem("bs_presentados", JSON.stringify([...presentados])); } catch (e) {}
+          presentarJugador(p, ratings[p.id], { verFicha: () => go("/player/" + p.id) });
+        });
         grid.appendChild(w);
       });
       view.appendChild(grid);
