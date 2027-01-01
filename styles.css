@@ -1228,6 +1228,7 @@ table.players td:first-child { min-width: 0; }
 .fc-line.fin { left: 41cqw; right: 41cqw; top: 143.5cqw; }
 .fc-stats { position: absolute; left: 12cqw; right: 12cqw; top: 104cqw; display: grid; grid-template-columns: 1fr 1fr; gap: 0 9cqw; z-index: 2; }
 .fc-stats::before { content: ""; position: absolute; left: 50%; top: 2cqw; bottom: 1cqw; width: .5cqw; background: currentColor; opacity: .4; }
+.nodata .fc-stats::before { display: none; }
 .fc-st { display: flex; align-items: baseline; gap: 2.4cqw; }
 .fc-st b { font: 900 13cqw/1 var(--titular); min-width: 12.5cqw; text-align: right; }
 .fc-st span { font: 700 11cqw/1 var(--titular); letter-spacing: .02em; }
