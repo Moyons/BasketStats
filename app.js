@@ -806,7 +806,7 @@
       if (star) {
         const card = el(`
           <div class="star-card">
-            <div class="star-av">${avatarSVG(star.player)}</div>
+            <div class="star-av">${caraAvatar(star.player)}</div>
             <div class="star-info">
               <div class="star-k">Protagonista del último partido</div>
               <div class="star-nm">${esc(star.player.name)}</div>
@@ -1510,6 +1510,14 @@
     return f ? `<img class="fc-foto" src="${f}" alt="" draggable="false">` : avatarSVG(p);
   }
 
+  // La misma cara, encuadrada para los círculos (lista, podio, protagonista).
+  // Estos aún llevan la foto antigua, que tiene la cabeza más pequeña.
+  const FOTO_ANTIGUA = new Set(["saiz", "oscar", "kike", "galdeano", "oriol", "romo", "victor"]);
+  function caraAvatar(p) {
+    const k = clavePersona(p), f = (window.BS_FOTOS || {})[k];
+    return f ? `<img class="cara${FOTO_ANTIGUA.has(k) ? " antigua" : ""}" src="${f}" alt="" draggable="false">` : avatarSVG(p);
+  }
+
   /* ---------- Banderas ---------- */
   // Banderas oficiales (Wikimedia Commons, dominio público), 640 px.
   const BANDERAS = {
@@ -1893,7 +1901,7 @@
         const rt = ratings[p.id];
         card.appendChild(el(`
           <a class="roster-item" href="#/player/${p.id}">
-            <div class="ri-av">${avatarSVG(p)}</div>
+            <div class="ri-av">${caraAvatar(p)}</div>
             <div class="info">
               <div class="nm">${esc(p.name)} <small class="ri-num">#${esc(p.number ?? "-")}</small></div>
               <div class="pos">${esc(p.position || "Jugador")}</div>
@@ -2940,7 +2948,7 @@
         const pod = el(`
           <div class="pod p${i + 1}" style="--d:${i === 0 ? 260 : i === 1 ? 120 : 380}ms">
             ${i === 0 ? `<div class="pod-crown">★</div>` : ""}
-            <div class="pod-av">${avatarSVG(d.player)}</div>
+            <div class="pod-av">${caraAvatar(d.player)}</div>
             <div class="pod-nm">${esc(shortName(d.player.name))}</div>
             <div class="pod-val tabular">${metric.fmt(d.avgVal)}</div>
             <div class="pod-base"><span>${i + 1}</span></div>
