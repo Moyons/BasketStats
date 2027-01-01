@@ -1343,10 +1343,6 @@ body.wk-open { overflow: hidden; }
 .wk-flash { inset: 0; background: radial-gradient(circle at 50% 44%, #fff 30%, color-mix(in srgb, var(--glow) 60%, #fff)); opacity: 0; pointer-events: none; }
 .wk[data-fase="5"] .wk-flash { animation: wkFlash 1.45s both; }
 @keyframes wkFlash { 0%, 42% { opacity: 0; } 55% { opacity: .95; } 100% { opacity: 0; } }
-.wk-actions { left: 20px; right: 20px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: center; opacity: 0; pointer-events: none; transform: translateY(20px); transition: opacity .35s, transform .35s; }
-.wk-actions .btn { flex: 0 1 220px; }
-.wk-actions .btn-ghost { background: rgba(8,9,14,.82); }
-.wk[data-fase="6"] .wk-actions { opacity: 1; pointer-events: auto; transform: none; }
 @media (max-width: 760px) { .wk[data-fase="5"] .wk-panel { opacity: 0; transition-delay: .8s; } .wk[data-fase="6"] .wk-panel { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wk *, .wk { animation: none !important; transition: none !important; } }
 

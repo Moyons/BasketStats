@@ -1808,6 +1808,104 @@
     };
   }
 
+  /* ---------- Música de la presentación ----------
+     Compuesta aquí con Web Audio: no hay archivos que descargar ni derechos
+     de nadie. La intro dura 5 s, con un golpe en cada fase (bandera 1,0 ·
+     posición 2,1 · valoración 3,1 · giro 4,2), y el tema entra a los 5,0 s,
+     justo con el destello que descubre la carta. */
+  const ENTRADA = 5;
+  const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  function instrumentos(c, salida) {
+    const SR = c.sampleRate, buf = (s, ch, f) => { const b = c.createBuffer(ch, SR * s, SR); for (let k = 0; k < ch; k++) { const d = b.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = f(i / SR); } return b; };
+    // Se calculan una vez y valen para todas las veces
+    const B = c.sonidos = c.sonidos || { ruido: buf(2, 1, () => Math.random() * 2 - 1), sala: buf(1.9, 2, (t) => (Math.random() * 2 - 1) * Math.pow(1 - t / 1.9, 3.2)) }, ruido = B.ruido;
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .16;
+    const bus = c.createGain(), eco = c.createConvolver(), ecoG = c.createGain();
+    eco.buffer = B.sala; ecoG.gain.value = .5;
+    bus.connect(lim); eco.connect(ecoG).connect(lim); lim.connect(salida);
+    const filtro = (tipo, f, q) => { const x = c.createBiquadFilter(); x.type = tipo; x.frequency.value = f; x.Q.value = q || .7; return x; };
+    // Volumen con subida a, mantenimiento hasta d y caída r
+    const vol = (t, v, a, d, r, reverb) => {
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setValueAtTime(v, t + Math.max(a, d)); g.gain.exponentialRampToValueAtTime(.0008, t + Math.max(a, d) + r);
+      g.connect(bus); if (reverb) { const s = c.createGain(); s.gain.value = reverb; g.connect(s).connect(eco); } return g;
+    };
+    const osc = (tipo, f, t, fin, a, cents) => { const o = c.createOscillator(); o.type = tipo; o.frequency.setValueAtTime(f, t); if (cents) o.detune.value = cents; o.connect(a); o.start(t); o.stop(fin); return o; };
+    const soplo = (t, dur, a) => { const s = c.createBufferSource(); s.buffer = ruido; s.loop = true; s.connect(a); s.start(t, Math.random()); s.stop(t + dur); };
+    return {
+      golpe(t, v) { // impacto grave de cine
+        const o = osc("sine", 120, t, t + 1.7, vol(t, .95 * v, .004, .08, 1.5, .25)); o.frequency.exponentialRampToValueAtTime(36, t + .35);
+        const f = filtro("lowpass", 900); f.connect(vol(t, .5 * v, .002, .02, .35, .7)); soplo(t, .5, f);
+      },
+      foco(t) { const f = filtro("bandpass", 1900, 3); f.connect(vol(t, .5, .001, .01, .1, .9)); soplo(t, .2, f); osc("square", 62, t, t + .2, vol(t, .16, .002, .03, .14, .5)); },
+      metal(t, notas, dur, v) {
+        const f = filtro("lowpass", 500, 1.1); f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(3400, t + .05); f.frequency.exponentialRampToValueAtTime(900, t + dur + .2);
+        f.connect(vol(t, v, .018, dur, .22, .45));
+        notas.forEach(n => [-8, 7].forEach(d => osc("sawtooth", hz(n), t, t + dur + .3, f, d)));
+      },
+      colchon(t, notas, dur, v) { const f = filtro("lowpass", 1100); f.connect(vol(t, v, .25, dur - .1, .5, .8)); notas.forEach(n => [-11, 10].forEach(d => osc("sawtooth", hz(n), t, t + dur + .5, f, d))); },
+      bombo(t) { const o = osc("sine", 170, t, t + .4, vol(t, .95, .002, .05, .28)); o.frequency.exponentialRampToValueAtTime(48, t + .09); },
+      bajo(t, n, dur) { const o = osc("sine", hz(n) * 1.5, t, t + dur + .2, vol(t, .55, .006, dur, .14)); o.frequency.exponentialRampToValueAtTime(hz(n), t + .05); osc("triangle", hz(n + 12), t, t + dur + .2, vol(t, .17, .006, dur, .14)); },
+      palmas(t, v) { const f = filtro("bandpass", 1500, .9); f.connect(vol(t, .75 * v, .001, .025, .17, .35)); soplo(t, .3, f); const h = filtro("highpass", 3000); h.connect(vol(t + .012, .22 * v, .001, .01, .12)); soplo(t + .012, .2, h); },
+      plato(t, v, r) { const f = filtro("highpass", 7500); f.connect(vol(t, v, .001, .005, r || .045, r > .3 ? .4 : 0)); soplo(t, (r || .045) + .05, f); },
+      subida(t, dur) {
+        const f = filtro("bandpass", 300, 1.4); f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(7000, t + dur);
+        const g = c.createGain(); g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.5, t + dur - .06); g.gain.linearRampToValueAtTime(0, t + dur - .01); f.connect(g).connect(bus); soplo(t, dur, f);
+      },
+      publico(t, puntos) { // [segundo, volumen]
+        const g = c.createGain(), fin = puntos[puntos.length - 1][0]; g.gain.setValueAtTime(0, t); puntos.forEach(([s, v]) => g.gain.linearRampToValueAtTime(v, t + s));
+        [[650, .8], [1250, 1.1], [2300, 1.6]].forEach(([f, q], i) => { const b = filtro("bandpass", f, q), o = c.createOscillator(), m = c.createGain(); o.frequency.value = [5.3, 3.1, 7.7][i]; m.gain.value = f * .14; o.connect(m).connect(b.frequency); o.start(t); o.stop(t + fin); b.connect(g); soplo(t, fin, b); });
+        g.connect(bus); const s = c.createGain(); s.gain.value = .4; g.connect(s).connect(eco);
+      }
+    };
+  }
+  function tocaIntro(I, t) {
+    I.publico(t, [[.5, .05], [4.2, .13], [4.95, .2], [5.2, 0]]);
+    [.24, .52, .6].forEach(s => I.foco(t + s));
+    I.colchon(t + .1, [26, 38, 45], 4.7, .09);
+    [[1, [38, 45, 50], 1], [2.1, [34, 46, 53], 1], [3.1, [36, 48, 55], 1.1], [4.2, [33, 45, 49, 52], 1.1]].forEach(([s, n, v]) => { I.golpe(t + s, .8 * v); I.metal(t + s, n, s > 4 ? .6 : .5, .13 * v); });
+    [1.55, 2.6, 3.6, 3.85].forEach(s => I.golpe(t + s, .3));
+    I.subida(t + 3.1, ENTRADA - 3.1);
+    for (let s = 4.25, paso = .125; s < 4.93; s += paso, paso = Math.max(.045, paso * .88)) I.palmas(t + s, .18 + (s - 4.2) * .6);
+  }
+  function tocaTema(I, t) {
+    const S = .125, ACORDES = [[38, [50, 57, 62, 65]], [34, [46, 53, 58, 62]], [41, [53, 57, 60, 65]], [36, [48, 55, 60, 64]]];
+    const MELODIA = [[[0, 62, 3], [3, 65, 3], [6, 69, 6], [12, 67, 2], [14, 65, 2]], [[0, 65, 3], [3, 62, 3], [6, 58, 6], [12, 60, 2], [14, 62, 2]], [[0, 60, 3], [3, 65, 3], [6, 69, 6], [12, 72, 4]], [[0, 67, 6], [6, 64, 4], [10, 67, 2], [12, 72, 4]]];
+    I.golpe(t, 1.1); I.plato(t, .3, 1.6); I.publico(t, [[.12, .34], [2.5, .2], [7, .07], [15, .07], [16.2, .26], [19.5, 0]]);
+    for (let c = 0; c < 8; c++) {
+      const T = t + c * 16 * S, [raiz, ac] = ACORDES[c % 4];
+      [0, 6, 10].forEach((p, i) => { I.bombo(T + p * S); I.bajo(T + p * S, raiz, [.6, .36, .6][i]); });
+      I.palmas(T + 4 * S, 1); I.palmas(T + 12 * S, 1);
+      for (let p = 0; p < 16; p += 2) I.plato(T + p * S, p % 4 ? .17 : .1);
+      if (c % 2) [13, 14.5, 15, 15.5].forEach(p => I.plato(T + p * S, .1));
+      I.metal(T, ac, .24, .075); I.metal(T + 6 * S, ac, .4, .065);
+      if (c > 3) I.colchon(T, ac.map(n => n + 12), 16 * S, .03);
+      MELODIA[c % 4].forEach(([p, n, l]) => I.metal(T + p * S, c > 3 ? [n, n + 12] : [n], l * S * .85, c > 3 ? .1 : .13));
+      if (c === 3 || c === 7) I.subida(T + 8 * S, 8 * S);
+    }
+    I.golpe(t + 16, 1.1); I.plato(t + 16, .3, 1.8); I.metal(t + 16, [38, 50, 57, 62, 65, 74], 1.1, .09);
+  }
+  let audioCtx = null;
+  // Hay que llamarla dentro del toque: si no, el móvil no deja sonar nada.
+  function musicaPresentacion() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const nada = { intro() {}, tema() {}, parar() {} };
+    if (!AC) return nada;
+    try { audioCtx = audioCtx || new AC(); audioCtx.resume().catch(() => {}); } catch (e) { return nada; }
+    const c = audioCtx;
+    let g = null, t0 = 0, parado = false;
+    const fuera = (s) => { if (!g) return; const v = g; g = null; v.gain.cancelScheduledValues(c.currentTime); v.gain.setValueAtTime(v.gain.value, c.currentTime); v.gain.linearRampToValueAtTime(0, c.currentTime + s); setTimeout(() => v.disconnect(), s * 1000 + 80); };
+    const abre = () => { g = c.createGain(); g.gain.value = .5; g.connect(c.destination); return instrumentos(c, g); };
+    const primero = abre();
+    const visible = () => { if (document.hidden) c.suspend().catch(() => {}); else if (!parado) c.resume().catch(() => {}); };
+    document.addEventListener("visibilitychange", visible);
+    return {
+      intro() { const I = primero; t0 = c.currentTime + .03; tocaIntro(I, t0); tocaTema(I, t0 + ENTRADA); },
+      // Al saltarse la animación, directo al tema (si no estaba ya sonando)
+      tema() { if (t0 && c.currentTime - t0 >= ENTRADA) return; fuera(.06); const I = abre(); t0 = c.currentTime + .03 - ENTRADA; tocaTema(I, t0 + ENTRADA); },
+      parar() { parado = true; document.removeEventListener("visibilitychange", visible); fuera(.9); }
+    };
+  }
+
   let cerrarPresentacion = () => {};
   function presentarJugador(p, rt, { verFicha } = {}) {
     cerrarPresentacion();
@@ -1836,17 +1934,14 @@
         <div class="wk-smoke"><i></i><i></i><i></i><i></i></div>
         <canvas class="wk-fx2"></canvas>
         <div class="wk-flash"></div>
-        <div class="wk-actions">
-          ${verFicha ? `<button type="button" class="btn btn-primary" data-ficha>Ver sus estadísticas</button>` : ""}
-          <button type="button" class="btn btn-ghost" data-cerrar>Cerrar</button>
-        </div>
       </div>`);
-    const timers = [];
+    const timers = [], musica = musicaPresentacion();
     let fx = null, fase = 0;
     const repintar = () => pintarPabellon(ov).catch(() => {});
-    const onKey = (e) => { if (e.key === "Escape") cerrarPresentacion(); };
+    const onKey = (e) => { if (e.key === "Escape") cerrarPresentacion(); else if (e.key === "Enter") { e.preventDefault(); toque(); } };
     cerrarPresentacion = () => {
       timers.forEach(clearTimeout);
+      musica.parar();
       if (fx) fx.parar();
       window.removeEventListener("resize", repintar);
       document.removeEventListener("keydown", onKey);
@@ -1864,14 +1959,18 @@
     const saltar = () => {
       timers.forEach(clearTimeout);
       ov.classList.add("directo");
+      musica.tema();
       if (fx) { fx.fuego(0.8); fx.bengalas(1.6); if (fase < 5) fx.confeti(110); }
       pasar(FIN);
     };
-    ov.addEventListener("click", (e) => {
+    // Un toque en cualquier sitio: a mitad de animación la adelanta; con la
+    // carta ya descubierta, lleva a sus estadísticas.
+    const toque = () => {
       if (fase < FIN) { saltar(); return; }
-      if (e.target.closest("[data-ficha]")) { cerrarPresentacion(); verFicha(); return; }
-      if (e.target.closest("[data-cerrar]") || !e.target.closest(".fcard-wrap")) cerrarPresentacion();
-    });
+      cerrarPresentacion();
+      if (verFicha) verFicha();
+    };
+    ov.addEventListener("click", toque);
     document.addEventListener("keydown", onKey);
     document.body.classList.add("wk-open");
     document.body.appendChild(ov);
@@ -1883,6 +1982,7 @@
     // Antes de empezar se deja pintado el pabellón, para que no dé tirones al arrancar.
     const arrancar = () => {
       if (fase || !ov.isConnected) return;
+      musica.intro();
       pasar(1);
       [[2, 1000], [3, 2100], [4, 3100], [5, 4200], [6, 5900]].forEach(([n, ms]) => timers.push(setTimeout(() => pasar(n), ms)));
     };
