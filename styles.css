@@ -60,7 +60,7 @@
    Con height:100% el fondo se cortaba en seco al hacer scroll. */
 html { height: 100%; }
 body { min-height: 100%; }
-html { background: var(--page); }
+html { background: var(--page); overscroll-behavior-y: none; }
 body {
   margin: 0;
   /* Fondo directamente en body (sin capas fijas ni z-index): es la forma

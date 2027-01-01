@@ -2992,6 +2992,23 @@
     }
   });
 
+  // Sin "arrastrar para refrescar": con la página arriba del todo, tirar hacia
+  // abajo no hace nada (el CSS overscroll-behavior no basta en todos los móviles).
+  let toqueX = 0, toqueY = 0;
+  document.addEventListener("touchstart", (e) => {
+    toqueX = e.touches[0].clientX; toqueY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches.length > 1 || !e.cancelable) return;
+    const dx = e.touches[0].clientX - toqueX, dy = e.touches[0].clientY - toqueY;
+    if (dy <= 0 || Math.abs(dx) > dy || window.scrollY > 0) return;
+    // Si hay una ventana o lista con scroll propio que aún puede subir, se deja.
+    for (let n = e.target; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+      if (n.scrollTop > 0) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
+
   render();
   initCloudSync();
 
