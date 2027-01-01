@@ -2781,7 +2781,8 @@
     const minTxt = info.partidosEquipo ? `mínimo ${info.minPJ} de ${info.partidosEquipo} partidos (50%)` : "mínimo 50% de partidos jugados";
     card.appendChild(el(`<div class="hint" style="margin-top:10px">${esc(metric.caption)} · ${minTxt}</div>`));
 
-    const fuera = info.excluded || [];
+    // Primero a quien menos partidos le faltan; a igualdad, por nombre.
+    const fuera = [...(info.excluded || [])].sort((a, b) => b.gp - a.gp || a.player.name.localeCompare(b.player.name, "es"));
     if (fuera.length) {
       const lista = fuera.map(r => {
         const falta = Math.max(0, info.minPJ - r.gp);
