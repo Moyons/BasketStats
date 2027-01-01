@@ -569,9 +569,39 @@
     if (adminToggleBtn) view.appendChild(adminToggleBtn);
     if (isNavigation) window.scrollTo(0, 0);
     m.handler(view, m.params);
+    if (isNavigation) animateEntrance(view);
     updateTabbar(path);
     renderAdminBadge();
     requestAnimationFrame(updateAllTableFades);
+  }
+
+  // Entrada escalonada de los bloques de cada pantalla y números que suben
+  // hasta su valor (solo al cambiar de pantalla, no en cada repintado).
+  function animateEntrance(view) {
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let i = 0;
+    [...view.children].forEach(c => {
+      if (c === adminToggleBtn || c.classList.contains("admin-toggle")) return;
+      c.style.setProperty("--i", Math.min(i++, 9));
+      c.classList.add("rise");
+    });
+    view.querySelectorAll(".stat-tile .v, .hero-wl span, .pod-val").forEach(n => {
+      const t = n.textContent.trim();
+      if (/[:\/%]/.test(t)) return;
+      const m = /^([+\-−]?)(\d+(?:\.\d+)?)(.*)$/.exec(t);
+      if (!m) return;
+      const target = parseFloat(m[2]);
+      if (!isFinite(target) || target === 0) return;
+      const dec = (m[2].split(".")[1] || "").length;
+      const t0 = performance.now(), dur = 750;
+      const tick = (now) => {
+        const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        n.textContent = m[1] + (target * e).toFixed(dec) + m[3];
+        if (k < 1) requestAnimationFrame(tick); else n.textContent = t;
+      };
+      n.textContent = m[1] + (0).toFixed(dec) + m[3];
+      requestAnimationFrame(tick);
+    });
   }
 
   function updateTabbar(path) {
@@ -701,6 +731,31 @@
   /* ---------------------------------------------------------
      VIEW: Home (lista de partidos)
      --------------------------------------------------------- */
+  // Racha actual ("3 victorias seguidas") a partir de los partidos decididos, del más reciente al más antiguo.
+  function streakText(decided) {
+    if (!decided.length) return "";
+    const res = (g) => teamScore(g) > g.oppScore ? "V" : teamScore(g) < g.oppScore ? "D" : "E";
+    const first = res(decided[0]);
+    let n = 0;
+    for (const g of decided) { if (res(g) === first) n++; else break; }
+    if (n < 2 || first === "E") return "";
+    return first === "V" ? `${n} victorias seguidas` : `${n} derrotas seguidas`;
+  }
+  // Mejor valoración del equipo en un partido.
+  function lastGameStar(g) {
+    if (!g || !g.events || !g.events.length) return null;
+    const ids = [...new Set(g.events.map(e => e.playerId))];
+    let best = null;
+    ids.forEach(id => {
+      const p = getPlayer(id);
+      if (!p) return;
+      const st = aggregate(playerEventsInGame(g, id));
+      const val = valoracion(st);
+      if (!best || val > best.val) best = { player: p, val, pts: st.pts, reb: st.reb, ast: st.ast };
+    });
+    return best;
+  }
+
   route("/", (view) => {
     const games = [...DB.games].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const live = games.filter(g => g.status === "live");
@@ -728,9 +783,25 @@
             <div class="hero-wl">
               <span class="w">${wins}V</span><span class="sep">·</span><span class="l">${losses}D</span>${draws ? `<span class="sep">·</span><span class="d">${draws}E</span>` : ""}
             </div>
+            <div class="hero-form">${decided.slice(0, 5).reverse().map(g => { const w = teamScore(g) > g.oppScore, l = teamScore(g) < g.oppScore; return `<i class="${w ? "w" : l ? "l" : "d"}" title="${esc(g.opponent || "")}">${w ? "V" : l ? "D" : "E"}</i>`; }).join("")}<span class="hero-streak">${streakText(decided)}</span></div>
           </div>
         </div>
       `));
+      const star = lastGameStar(decided[0] || finished[0]);
+      if (star) {
+        const card = el(`
+          <div class="star-card">
+            <div class="star-av">${avatarSVG(star.player, { bust: true })}</div>
+            <div class="star-info">
+              <div class="star-k">Protagonista del último partido</div>
+              <div class="star-nm">${esc(star.player.name)}</div>
+              <div class="star-st">${star.pts} pts · ${star.reb} reb · ${star.ast} ast · VAL ${star.val}</div>
+            </div>
+            <div class="star-go"><svg viewBox="0 0 24 24">${ICONS.chevron}</svg></div>
+          </div>`);
+        card.addEventListener("click", () => go("/player/" + star.player.id));
+        view.appendChild(card);
+      }
     }
 
     if (games.length === 0) {
@@ -1135,6 +1206,280 @@
   /* ---------------------------------------------------------
      VIEW: Plantilla (jugadores; al tocar uno se ven sus estadísticas)
      --------------------------------------------------------- */
+  /* ---------------------------------------------------------
+     CARTAS TIPO FIFA + AVATARES
+     Las valoraciones salen de las estadísticas apuntadas en la app:
+     cada atributo se escala entre el peor y el mejor de la plantilla.
+     --------------------------------------------------------- */
+  const POS_ABBR = { "Base": "BAS", "Escolta": "ESC", "Alero": "ALE", "Ala-pívot": "ALP", "Pívot": "PIV" };
+  const SKINS = ["#f6d5b8", "#e9b98f", "#c98e64", "#9a6240", "#5f3b26"];
+  const HAIR_COLORS = ["#1b1410", "#4a2c17", "#8a5a2b", "#d1a24a", "#c2511f", "#8d8d95"];
+  const HAIR_STYLES = ["Corto", "Rapado", "Afro", "Coleta", "Cinta", "Calvo"];
+  const ATTRS = [
+    { key: "ANO", name: "Anotación", unit: "pts/partido", fmt: r => fmtAvg(r.ano) },
+    { key: "REB", name: "Rebote", unit: "reb/partido", fmt: r => fmtAvg(r.reb) },
+    { key: "PAS", name: "Pase", unit: "ast/partido", fmt: r => fmtAvg(r.pas) },
+    { key: "DEF", name: "Defensa", unit: "robos+tapones/partido", fmt: r => fmtAvg(r.def) },
+    { key: "TIR", name: "Eficacia de tiro", unit: "pts por tiro", fmt: r => r.tir.toFixed(2) },
+    { key: "IMP", name: "Impacto", unit: "valoración/partido", fmt: r => fmtAvg(r.imp) },
+  ];
+  const ATTR_W = { ANO: 0.26, TIR: 0.16, REB: 0.14, PAS: 0.14, DEF: 0.14, IMP: 0.16 };
+
+  function hashStr(s) {
+    let h = 2166136261;
+    for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function avatarCfg(p) {
+    const a = p.avatar || {};
+    const h = hashStr(p.id || p.name || "x");
+    return {
+      skin: a.skin ?? h % 5,
+      style: a.style ?? (h >>> 3) % 6,
+      hc: a.hc ?? (h >>> 6) % 6,
+      beard: a.beard ?? ((h >>> 9) % 4 === 0),
+    };
+  }
+  function posAbbr(p) { return POS_ABBR[p.position] || "JUG"; }
+
+  // Valoraciones de todos los jugadores con partidos jugados.
+  function computeRatings() {
+    const raw = [];
+    activePlayers().forEach(p => {
+      const gp = gamesPlayedBy(p.id);
+      if (!gp) return;
+      const s = aggregate(allPlayerEvents(p.id));
+      const att = s.fga + 0.44 * s.fta;
+      raw.push({
+        p, gp,
+        ano: s.pts / gp, reb: s.reb / gp, pas: s.ast / gp, def: (s.stl + s.blk) / gp,
+        tir: (s.pts + 5 * 0.75) / (att + 5), imp: valoracion(s) / gp,
+      });
+    });
+    const out = {};
+    if (!raw.length) return out;
+    const scale = (key) => {
+      const vs = raw.map(r => r[key]);
+      const lo = Math.min(...vs), hi = Math.max(...vs);
+      return (v) => hi === lo ? 72 : Math.round(52 + 44 * (v - lo) / (hi - lo));
+    };
+    const sc = { ANO: scale("ano"), REB: scale("reb"), PAS: scale("pas"), DEF: scale("def"), TIR: scale("tir"), IMP: scale("imp") };
+    raw.forEach(r => {
+      const a = { ANO: sc.ANO(r.ano), REB: sc.REB(r.reb), PAS: sc.PAS(r.pas), DEF: sc.DEF(r.def), TIR: sc.TIR(r.tir), IMP: sc.IMP(r.imp) };
+      let ovr = 0;
+      Object.keys(ATTR_W).forEach(k => { ovr += a[k] * ATTR_W[k]; });
+      ovr = Math.round(ovr);
+      out[r.p.id] = { attrs: a, ovr, raw: r, gp: r.gp };
+    });
+    // Rareza según la valoración y "corona" para el mejor de la plantilla
+    const best = Math.max(...Object.values(out).map(x => x.ovr));
+    Object.values(out).forEach(x => {
+      x.tier = x.ovr >= 78 ? "elite" : x.ovr >= 72 ? "gold" : x.ovr >= 62 ? "silver" : "bronze";
+      x.top = x.ovr === best && Object.keys(out).length > 1;
+    });
+    return out;
+  }
+
+  /* ---------- Avatar ---------- */
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+    return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+  }
+  function hairSVG(cfg, hairC, part) {
+    // part "back" se pinta antes de la cabeza; "front" después
+    const s = cfg.style;
+    if (part === "back") {
+      if (s === 2) return `<circle cx="100" cy="54" r="34" fill="${hairC}"/>`;
+      if (s === 3) return `<g class="av-pony"><ellipse cx="131" cy="66" rx="9" ry="17" fill="${hairC}" transform="rotate(-18 131 66)"/></g>`;
+      return "";
+    }
+    if (s === 5) return `<ellipse cx="92" cy="47" rx="9" ry="4" fill="#fff" opacity=".28"/>`;
+    const cap = `M75 67 Q74 40 100 40 Q126 40 125 67 Q118 53 100 53 Q82 53 75 67Z`;
+    if (s === 1) return `<path d="M76 62 Q78 44 100 44 Q122 44 124 62 Q112 52 100 52 Q88 52 76 62Z" fill="${hairC}" opacity=".7"/>`;
+    if (s === 2) return `<path d="M76 62 Q80 46 100 46 Q120 46 124 62 Q112 54 100 54 Q88 54 76 62Z" fill="${hairC}"/>`;
+    if (s === 4) return `<path d="${cap}" fill="${hairC}"/><rect x="74" y="54" width="52" height="7" rx="3.5" fill="#ff7a1a"/><rect x="74" y="54" width="52" height="2" rx="1" fill="#fff" opacity=".35"/>`;
+    return `<path d="${cap}" fill="${hairC}"/>`;
+  }
+  // Personaje completo (0..200 x 0..300). bust = solo cabeza y hombros.
+  function avatarBody(p, { number, bust } = {}) {
+    const cfg = avatarCfg(p);
+    const skin = SKINS[cfg.skin], skinD = shade(skin, 0.86), hairC = HAIR_COLORS[cfg.hc];
+    const num = number ?? (p.number ?? "");
+    const jersey = "#ff7a1a", jerseyD = "#e0560a", trim = "#161922";
+    const legs = bust ? "" : `
+      <rect x="78" y="200" width="17" height="70" rx="8" fill="${skin}"/>
+      <rect x="105" y="200" width="17" height="70" rx="8" fill="${skin}"/>
+      <rect x="78" y="236" width="17" height="14" fill="#f4f5f8"/><rect x="105" y="236" width="17" height="14" fill="#f4f5f8"/>
+      <rect x="78" y="240" width="17" height="3" fill="${jersey}"/><rect x="105" y="240" width="17" height="3" fill="${jersey}"/>
+      <path d="M70 270 h27 a6 6 0 0 1 6 6 v8 h-36 a3 3 0 0 1 -3 -3z" fill="#f4f5f8"/><rect x="67" y="280" width="36" height="5" rx="2.5" fill="${jerseyD}"/>
+      <path d="M130 270 h-27 a6 6 0 0 0 -6 6 v8 h36 a3 3 0 0 0 3 -3z" fill="#f4f5f8" transform="translate(0 0)"/><rect x="97" y="280" width="36" height="5" rx="2.5" fill="${jerseyD}"/>
+      <path d="M70 176 H130 L135 224 H104 L100 208 L96 224 H65 Z" fill="${trim}"/>
+      <path d="M70 176 H75 L70 224 H65Z M130 176 H125 L130 224 H135Z" fill="${jersey}"/>`;
+    const armL = `<g class="av-arm av-arm-l"><path d="M66 121 L55 178" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M66 121 L61 149" stroke="${jersey}" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="54.5" cy="180" r="7.5" fill="${skin}"/></g>`;
+    const armR = `<g class="av-arm av-arm-r"><path d="M134 121 L145 178" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M134 121 L139 149" stroke="${jersey}" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="145.5" cy="180" r="7.5" fill="${skin}"/></g>`;
+    const torso = `
+      <path d="M64 120 Q66 108 84 106 L116 106 Q134 108 136 120 L139 188 Q100 197 61 188 Z" fill="${jersey}"/>
+      <path d="M84 106 Q100 124 116 106" fill="${skinD}"/>
+      <path d="M64 120 Q66 108 84 106 L88 108 Q72 112 70 124Z M136 120 Q134 108 116 106 L112 108 Q128 112 130 124Z" fill="${jerseyD}" opacity=".55"/>
+      <path d="M61 188 Q100 197 139 188 L139 183 Q100 192 61 183Z" fill="${trim}"/>
+      <text x="100" y="161" text-anchor="middle" font-family="'Barlow Condensed',Impact,sans-serif" font-weight="800" font-size="${String(num).length > 1 ? 37 : 42}" fill="#fff" stroke="${trim}" stroke-width="1.2" paint-order="stroke">${esc(num)}</text>`;
+    const head = `
+      <rect x="92" y="92" width="16" height="22" rx="6" fill="${skinD}"/>
+      ${hairSVG(cfg, hairC, "back")}
+      <circle cx="75" cy="73" r="5.5" fill="${skinD}"/><circle cx="125" cy="73" r="5.5" fill="${skinD}"/>
+      <ellipse cx="100" cy="70" rx="25" ry="28" fill="${skin}"/>
+      ${cfg.beard ? `<path d="M76 72 Q77 99 100 99 Q123 99 124 72 Q119 90 100 90 Q81 90 76 72Z" fill="${hairC}"/>` : ""}
+      <g class="av-eyes"><ellipse cx="91" cy="70" rx="2.7" ry="3.2" fill="#1b1410"/><ellipse cx="109" cy="70" rx="2.7" ry="3.2" fill="#1b1410"/></g>
+      <path d="M86 62 Q91 59.5 96 62 M104 62 Q109 59.5 114 62" stroke="${shade(hairC === "#1b1410" ? "#3a2a20" : hairC, 1)}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <path d="M92 82 Q100 89 108 82" stroke="#3a1d12" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      ${hairSVG(cfg, hairC, "front")}`;
+    return { legs, torso, armL, armR, head };
+  }
+  function avatarSVG(p, opts = {}) {
+    const b = avatarBody(p, opts);
+    const vb = opts.bust ? "46 16 108 116" : "0 0 200 300";
+    return `<svg class="avatar-svg" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="av-body">${b.legs}${b.armL}${b.armR}${b.torso}${b.head}</g></svg>`;
+  }
+
+  /* ---------- Carta ---------- */
+  function playerCard(p, rt, { big } = {}) {
+    const tier = rt ? rt.tier : "bronze";
+    const a = rt ? rt.attrs : null;
+    const cell = (k) => `<div class="fc-st"><b>${a ? a[k] : "–"}</b><span>${k}</span></div>`;
+    return `
+      <div class="fcard-wrap ${big ? "big" : ""}" data-pid="${esc(p.id)}">
+        <div class="fcard tier-${tier} ${rt ? "" : "nodata"}">
+          <div class="fc-in">
+            <div class="fc-shine"></div>
+            <div class="fc-pattern"></div>
+            <div class="fc-left">
+              <div class="fc-ovr">${rt ? rt.ovr : "--"}</div>
+              <div class="fc-pos">${esc(posAbbr(p))}</div>
+              <div class="fc-sep"></div>
+              <img class="fc-crest" src="logo-chavalitros-trim.png" alt="">
+              <div class="fc-num">${p.number !== undefined && p.number !== null ? "#" + esc(p.number) : ""}</div>
+            </div>
+            <div class="fc-avatar">${avatarSVG(p, { bust: true })}</div>
+            ${rt && rt.top ? `<div class="fc-crown" title="Mejor valoración del equipo">★</div>` : ""}
+            <div class="fc-name">${esc(p.name.toUpperCase())}</div>
+            <div class="fc-line"></div>
+            <div class="fc-stats">${a ? ["ANO", "REB", "PAS", "DEF", "TIR", "IMP"].map(cell).join("") : `<div class="fc-nodata">Sin partidos</div>`}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Inclinación 3D + reflejo siguiendo el dedo / ratón
+  function initCardTilt(root) {
+    root.querySelectorAll(".fcard-wrap").forEach(w => {
+      const c = w.querySelector(".fcard");
+      if (!c || c._tilt) return;
+      c._tilt = true;
+      const move = (e) => {
+        const r = w.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        c.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+        c.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+        c.style.setProperty("--rx", ((0.5 - y) * 14).toFixed(2) + "deg");
+        c.style.setProperty("--ry", ((x - 0.5) * 16).toFixed(2) + "deg");
+        c.classList.add("tilting");
+      };
+      const end = () => { c.classList.remove("tilting"); c.style.setProperty("--rx", "0deg"); c.style.setProperty("--ry", "0deg"); };
+      w.addEventListener("pointermove", move);
+      w.addEventListener("pointerdown", move);
+      w.addEventListener("pointerleave", end);
+      w.addEventListener("pointerup", end);
+      w.addEventListener("pointercancel", end);
+    });
+  }
+
+  /* ---------- Escenario con movimientos ---------- */
+  function stageSVG(p) {
+    const b = avatarBody(p, {});
+    return `
+    <svg class="stage-svg" viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="stFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2214"/><stop offset="1" stop-color="#1d1109"/></linearGradient>
+        <radialGradient id="stSpot" cx="50%" cy="0%" r="90%"><stop offset="0" stop-color="#ffd9a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffd9a8" stop-opacity="0"/></radialGradient>
+        <linearGradient id="stCone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2bd" stop-opacity=".30"/><stop offset="1" stop-color="#ffe2bd" stop-opacity="0"/></linearGradient>
+      </defs>
+      <rect width="360" height="300" fill="#0f121a"/>
+      <g opacity=".5">${Array.from({ length: 9 }, (_, i) => `<circle cx="${20 + i * 42}" cy="${30 + (i % 3) * 14}" r="${1 + (i % 2)}" fill="#ff9b4a" opacity="${0.3 + (i % 4) * 0.12}"/>`).join("")}</g>
+      <path d="M40 0 H320 L380 300 H-20Z" fill="url(#stCone)"/>
+      <rect x="0" y="262" width="360" height="38" fill="url(#stFloor)"/>
+      <ellipse cx="180" cy="270" rx="170" ry="26" fill="url(#stSpot)"/>
+      <path d="M0 262 H360" stroke="#ff7a1a" stroke-opacity=".55" stroke-width="2"/>
+      <path d="M30 286 H330 M60 276 H300" stroke="#fff" stroke-opacity=".07" stroke-width="1"/>
+      <g class="hoop">
+        <rect x="331" y="110" width="8" height="154" fill="#39404f"/>
+        <rect x="322" y="38" width="8" height="74" rx="3" fill="#dfe4ee"/><rect x="323.5" y="72" width="5" height="26" rx="2" fill="#ff7a1a"/>
+        <rect x="329" y="82" width="8" height="5" fill="#39404f"/>
+        <path d="M329 86 H330" stroke="#ff7a1a"/>
+        <g class="hoop-net" style="transform-origin:296px 86px"><path d="M277 88 L284 118 M287 90 L290 120 M297 90 L297 121 M307 90 L304 120 M317 88 L310 118 M281 100 H313 M285 112 H309" stroke="#f4f5f8" stroke-opacity=".75" stroke-width="1.4" fill="none"/></g>
+        <ellipse cx="297" cy="86" rx="21" ry="5" fill="none" stroke="#ff7a1a" stroke-width="3.5"/>
+      </g>
+      <ellipse class="stage-shadow" cx="110" cy="284" rx="34" ry="6" fill="#000" opacity=".45"/>
+      <g transform="translate(40 62.7) scale(.78)">
+        <g class="av-body">
+          ${b.legs}
+          ${b.armL}${b.armR}
+          ${b.torso}${b.head}
+          <g transform="translate(150 178)"><g class="av-ball-x"><g class="av-ball-y"><g class="av-ball">
+            <circle r="13.5" fill="#ff8a2b" stroke="#7a2e00" stroke-width="1.4"/>
+            <path d="M-13.5 0 H13.5 M0 -13.5 V13.5 M-9.5 -9.5 Q0 0 -9.5 9.5 M9.5 -9.5 Q0 0 9.5 9.5" stroke="#7a2e00" stroke-width="1.3" fill="none"/>
+          </g></g></g></g>
+        </g>
+      </g>
+      <g class="stage-fx"></g>
+    </svg>`;
+  }
+  const MOVES = [
+    { id: "dribble", label: "Regate", ms: 2600 },
+    { id: "shoot", label: "Tiro", ms: 2700 },
+    { id: "dunk", label: "Mate", ms: 2900 },
+    { id: "celebrate", label: "Celebrar", ms: 2600 },
+  ];
+  function confetti(host) {
+    const cols = ["#ff7a1a", "#ffcf5c", "#3987e5", "#d55181", "#19c38a", "#fff"];
+    for (let i = 0; i < 34; i++) {
+      const s = document.createElement("i");
+      s.className = "cf";
+      s.style.left = (30 + Math.random() * 40) + "%";
+      s.style.background = cols[i % cols.length];
+      s.style.setProperty("--dx", ((Math.random() - 0.5) * 220).toFixed(0) + "px");
+      s.style.setProperty("--dy", (120 + Math.random() * 120).toFixed(0) + "px");
+      s.style.setProperty("--rot", (Math.random() * 720 - 360).toFixed(0) + "deg");
+      s.style.animationDelay = (Math.random() * 0.25).toFixed(2) + "s";
+      host.appendChild(s);
+      setTimeout(() => s.remove(), 2200);
+    }
+  }
+  function mountStage(host, p) {
+    host.innerHTML = stageSVG(p);
+    let timer = null;
+    const svg = host.querySelector("svg");
+    const play = (id) => {
+      const mv = MOVES.find(m => m.id === id);
+      if (!mv) return;
+      clearTimeout(timer);
+      MOVES.forEach(m => svg.classList.remove("mv-" + m.id));
+      void svg.getBoundingClientRect();
+      svg.classList.add("mv-" + id);
+      host.closest(".pstage-wrap")?.querySelectorAll(".mv-btn").forEach(b => b.classList.toggle("on", b.dataset.mv === id));
+      if (id === "celebrate") confetti(host);
+      if (id === "shoot" || id === "dunk") setTimeout(() => { svg.classList.add("swish"); setTimeout(() => svg.classList.remove("swish"), 700); }, id === "shoot" ? 1900 : 1500);
+      timer = setTimeout(() => {
+        svg.classList.remove("mv-" + id);
+        host.closest(".pstage-wrap")?.querySelectorAll(".mv-btn").forEach(b => b.classList.remove("on"));
+      }, mv.ms);
+    };
+    host.addEventListener("click", () => play(MOVES[Math.floor(Math.random() * MOVES.length)].id));
+    return play;
+  }
+
+  /* ---------- Vista: Plantilla en cartas ---------- */
+  let rosterMode = (() => { try { return localStorage.getItem("bs_roster_mode") || "cards"; } catch (e) { return "cards"; } })();
   route("/roster", (view) => {
     view.appendChild(el(`
       <div class="pagehead">
@@ -1147,23 +1492,89 @@
     `));
     view.querySelector("#add-player-btn").addEventListener("click", () => requireAdmin(() => openPlayerForm()));
 
-    const sorted = [...DB.players].sort((a, b) => (a.number ?? 999) - (b.number ?? 999));
-    if (sorted.length === 0) {
+    if (DB.players.length === 0) {
       view.appendChild(el(emptyState(ICONS.team, "Sin jugadores", "Añade a los jugadores de tu equipo para empezar.")));
       return;
     }
-    const card = el(`<div class="card"></div>`);
-    sorted.forEach(p => card.appendChild(el(`
-      <a class="roster-item" href="#/player/${p.id}">
-        <div class="num">${esc(p.number ?? "")}</div>
-        <div class="info">
-          <div class="nm">${esc(p.name)}</div>
-          <div class="pos">${esc(p.position || "")}</div>
-        </div>
-        <div class="go"><svg viewBox="0 0 24 24">${ICONS.chevron}</svg></div>
-      </a>`)));
-    view.appendChild(card);
+    const toggle = el(`<div class="pill-toggle fill" style="margin-bottom:14px"></div>`);
+    [["cards", "Cartas"], ["list", "Lista"]].forEach(([k, label]) => {
+      const b = el(`<button type="button" class="${rosterMode === k ? "active" : ""}">${label}</button>`);
+      b.addEventListener("click", () => { rosterMode = k; try { localStorage.setItem("bs_roster_mode", k); } catch (e) {} render(); });
+      toggle.appendChild(b);
+    });
+    view.appendChild(toggle);
+
+    const ratings = computeRatings();
+    const sorted = [...DB.players].sort((a, b) => {
+      const ra = ratings[a.id], rb = ratings[b.id];
+      if (rosterMode === "cards") return (rb ? rb.ovr : -1) - (ra ? ra.ovr : -1) || (a.number ?? 999) - (b.number ?? 999);
+      return (a.number ?? 999) - (b.number ?? 999);
+    });
+    if (rosterMode === "cards") {
+      const grid = el(`<div class="card-grid"></div>`);
+      sorted.forEach((p, i) => {
+        const w = el(playerCard(p, ratings[p.id]));
+        w.style.setProperty("--d", (i * 60) + "ms");
+        w.addEventListener("click", () => go("/player/" + p.id));
+        grid.appendChild(w);
+      });
+      view.appendChild(grid);
+      initCardTilt(grid);
+      view.appendChild(el(`<p class="hint" style="text-align:center;margin-top:14px">La valoración se calcula con las estadísticas apuntadas en la app, comparando a los jugadores de la plantilla entre sí.</p>`));
+    } else {
+      const card = el(`<div class="card"></div>`);
+      sorted.forEach(p => {
+        const rt = ratings[p.id];
+        card.appendChild(el(`
+          <a class="roster-item" href="#/player/${p.id}">
+            <div class="ri-av">${avatarSVG(p, { bust: true })}</div>
+            <div class="info">
+              <div class="nm">${esc(p.name)} <small class="ri-num">#${esc(p.number ?? "-")}</small></div>
+              <div class="pos">${esc(p.position || "Jugador")}</div>
+            </div>
+            ${rt ? `<div class="ri-ovr tier-${rt.tier}">${rt.ovr}</div>` : ""}
+            <div class="go"><svg viewBox="0 0 24 24">${ICONS.chevron}</svg></div>
+          </a>`));
+      });
+      view.appendChild(card);
+    }
   });
+
+  /* ---------- Editor de avatar (en el formulario de jugador) ---------- */
+  function avatarEditorHTML(existing) {
+    const cfg = avatarCfg(existing || { id: "nuevo" });
+    return `
+      <div class="field">
+        <label>Avatar</label>
+        <div class="av-editor">
+          <div class="av-prev" id="af-prev"></div>
+          <div class="av-opts">
+            <div class="av-row" id="af-skin">${SKINS.map((c, i) => `<button type="button" class="sw ${cfg.skin === i ? "on" : ""}" data-v="${i}" style="background:${c}" aria-label="Piel ${i + 1}"></button>`).join("")}</div>
+            <div class="av-row" id="af-hc">${HAIR_COLORS.map((c, i) => `<button type="button" class="sw ${cfg.hc === i ? "on" : ""}" data-v="${i}" style="background:${c}" aria-label="Pelo ${i + 1}"></button>`).join("")}</div>
+            <div class="av-row" id="af-style">${HAIR_STYLES.map((n, i) => `<button type="button" class="chip ${cfg.style === i ? "on" : ""}" data-v="${i}">${n}</button>`).join("")}</div>
+            <div class="av-row"><button type="button" class="chip ${cfg.beard ? "on" : ""}" id="af-beard">Barba</button></div>
+          </div>
+        </div>
+      </div>`;
+  }
+  function mountAvatarEditor(root, existing) {
+    const cur = { ...avatarCfg(existing || { id: "nuevo" }) };
+    const prev = root.querySelector("#af-prev");
+    const draw = () => {
+      const num = root.querySelector("#pf-number")?.value;
+      prev.innerHTML = avatarSVG({ id: existing ? existing.id : "nuevo", name: "x", number: num === "" ? undefined : num, avatar: cur }, { bust: true, number: num });
+    };
+    const bind = (sel, key) => root.querySelectorAll(sel + " [data-v]").forEach(b => b.addEventListener("click", () => {
+      cur[key] = Number(b.dataset.v);
+      root.querySelectorAll(sel + " [data-v]").forEach(x => x.classList.toggle("on", x === b));
+      draw();
+    }));
+    bind("#af-skin", "skin"); bind("#af-hc", "hc"); bind("#af-style", "style");
+    root.querySelector("#af-beard").addEventListener("click", (e) => { cur.beard = !cur.beard; e.currentTarget.classList.toggle("on", cur.beard); draw(); });
+    root.querySelector("#pf-number")?.addEventListener("input", draw);
+    draw();
+    return () => ({ ...cur });
+  }
 
 
   // "MORATALAZ P3c/ VALDEBERNARDO, 2 28030, Madrid" -> pista y calle en dos líneas
@@ -1853,10 +2264,12 @@
           ${["", "Base", "Escolta", "Alero", "Ala-pívot", "Pívot"].map(p => `<option value="${p}" ${existing && existing.position === p ? "selected" : ""}>${p || "Sin especificar"}</option>`).join("")}
         </select>
       </div>
+      ${avatarEditorHTML(existing)}
       <button class="btn btn-primary btn-block" id="pf-save">${existing ? "Guardar cambios" : "Añadir jugador"}</button>
     `, {
       onMount(root) {
         root.querySelector("#pf-name").focus();
+        const getAvatar = mountAvatarEditor(root, existing);
         root.querySelector("#pf-save").addEventListener("click", () => {
           const name = root.querySelector("#pf-name").value.trim();
           if (!name) { toast("Escribe un nombre"); return; }
@@ -1866,8 +2279,9 @@
             existing.name = name;
             existing.number = number === "" ? undefined : parseInt(number, 10);
             existing.position = position;
+            existing.avatar = getAvatar();
           } else {
-            DB.players.push({ id: uid(), name, number: number === "" ? undefined : parseInt(number, 10), position, createdAt: Date.now() });
+            DB.players.push({ id: uid(), name, number: number === "" ? undefined : parseInt(number, 10), position, avatar: getAvatar(), createdAt: Date.now() });
           }
           saveDB();
           closeModal();
@@ -1903,6 +2317,32 @@
     `);
     view.appendChild(playerHead);
     playerHead.querySelector("#back-btn").addEventListener("click", () => goBack("/roster"));
+
+    const ratings = computeRatings();
+    const rt = ratings[player.id];
+    const stageWrap = el(`<div class="pstage-wrap"><div class="pstage"></div><div class="mv-row">${MOVES.map(m => `<button type="button" class="mv-btn" data-mv="${m.id}">${m.label}</button>`).join("")}</div><div class="pstage-hint">Toca al jugador o elige un movimiento</div></div>`);
+    view.appendChild(stageWrap);
+    const playMove = mountStage(stageWrap.querySelector(".pstage"), player);
+    stageWrap.querySelectorAll(".mv-btn").forEach(b => b.addEventListener("click", () => playMove(b.dataset.mv)));
+    setTimeout(() => playMove("celebrate"), 450);
+
+    const cardHero = el(`<div class="card-hero">${playerCard(player, rt, { big: true })}</div>`);
+    view.appendChild(cardHero);
+    initCardTilt(cardHero);
+    if (rt) {
+      const bars = el(`<div class="card attr-card"><div class="attr-title">Atributos <small>vs. el resto de la plantilla</small></div></div>`);
+      ATTRS.forEach((at, i) => {
+        const v = rt.attrs[at.key];
+        bars.appendChild(el(`
+          <div class="attr-row">
+            <div class="attr-k"><b>${at.key}</b><span>${at.name}</span></div>
+            <div class="attr-bar"><i style="--w:${v}%;--d:${i * 70}ms"></i></div>
+            <div class="attr-v tabular">${v}</div>
+            <div class="attr-raw">${at.fmt(rt.raw)} <small>${at.unit}</small></div>
+          </div>`));
+      });
+      view.appendChild(bars);
+    }
 
     const pmStats = seasonPMStats(player.id);
     const minAvg = seasonMinAvg(player.id);
@@ -2098,7 +2538,8 @@
     // partidos del equipo.
     const partidosEquipo = DB.games.filter(g => (!seasonFinishedOnly || g.status === "final") && g.events.length).length;
     const rowsRanking = rows.filter(r => r.gp >= partidosEquipo * 0.5);
-    view.appendChild(leaderboardChart(rowsRanking, seasonMetric));
+    const minPJ = Math.ceil(partidosEquipo * 0.5);
+    view.appendChild(leaderboardChart(rowsRanking, seasonMetric, { minPJ, partidosEquipo, excluded: rows.filter(r => r.gp < partidosEquipo * 0.5) }));
     // Cada clic reconstruye la vista entera, así que sin esto la fila de
     // pestañas volvería siempre al principio en vez de quedarse donde
     // estaba el usuario. scrollIntoView no vale: solo garantiza que el
@@ -2164,36 +2605,70 @@
       </div>`));
   }
 
-  function leaderboardChart(rows, metricKey) {
+  // Ranking: podio con los tres primeros y lista con el resto. Quien no llega
+  // al 50% de partidos jugados no entra, pero se muestra aparte con lo que
+  // le falta para clasificarse.
+  function leaderboardChart(rows, metricKey, info = {}) {
     const metric = STAT_METRICS.find(m => m.key === metricKey);
     const data = rows
-      .map(r => ({ name: r.player.name, avgVal: metric.getValue(r) }))
+      .map(r => ({ player: r.player, avgVal: metric.getValue(r) }))
       .filter(d => d.avgVal !== null && d.avgVal !== undefined && isFinite(d.avgVal))
       .sort((a, b) => b.avgVal - a.avgVal)
       .slice(0, 10);
 
-    const card = el(`<div class="card"></div>`);
+    const box = document.createElement("div");
+    const card = el(`<div class="card rank-card"></div>`);
+    box.appendChild(card);
     if (data.length === 0) {
       card.appendChild(el(`<p class="hint" style="margin:0">Sin datos todavía para este criterio.</p>`));
-      return card;
+    } else {
+      const podium = data.slice(0, 3);
+      const order = podium.length === 3 ? [1, 0, 2] : podium.map((_, i) => i);
+      const wrap = el(`<div class="podium n${podium.length}"></div>`);
+      order.forEach(i => {
+        const d = podium[i];
+        const pod = el(`
+          <div class="pod p${i + 1}" style="--d:${i === 0 ? 260 : i === 1 ? 120 : 380}ms">
+            ${i === 0 ? `<div class="pod-crown">★</div>` : ""}
+            <div class="pod-av">${avatarSVG(d.player, { bust: true })}</div>
+            <div class="pod-nm">${esc(shortName(d.player.name))}</div>
+            <div class="pod-val tabular">${metric.fmt(d.avgVal)}</div>
+            <div class="pod-base"><span>${i + 1}</span></div>
+          </div>`);
+        pod.addEventListener("click", () => go("/player/" + d.player.id));
+        wrap.appendChild(pod);
+      });
+      card.appendChild(wrap);
+
+      const rest = data.slice(3);
+      const max = Math.max(1, ...data.map(d => Math.abs(d.avgVal)));
+      rest.forEach((d, i) => {
+        const pctW = Math.max(4, (Math.abs(d.avgVal) / max) * 100);
+        const row = el(`
+          <div class="leaderboard-row">
+            <div class="rk">${i + 4}</div>
+            <div class="nm">${esc(d.player.name)}</div>
+            <div class="val tabular">${metric.fmt(d.avgVal)}</div>
+            <div class="barwrap"><div class="bar" style="width:${pctW}%"></div></div>
+          </div>`);
+        row.addEventListener("click", () => go("/player/" + d.player.id));
+        card.appendChild(row);
+      });
     }
-    const max = Math.max(1, ...data.map(d => Math.abs(d.avgVal)));
-    data.forEach((d, i) => {
-      const pctW = Math.max(4, (Math.abs(d.avgVal) / max) * 100);
-      const row = el(`
-        <div class="leaderboard-row">
-          <div class="rk">${i + 1}</div>
-          <div class="nm">${esc(d.name)}</div>
-          <div class="val tabular">${metric.fmt(d.avgVal)}</div>
-          <div class="barwrap"><div class="bar" style="width:${pctW}%"></div></div>
-        </div>
-      `);
-      card.appendChild(row);
-    });
-    const cap = el(`<div class="hint" style="margin-top:10px">${esc(metric.caption)} · mínimo 50% de partidos jugados</div>`);
-    card.appendChild(cap);
-    return card;
+    const minTxt = info.partidosEquipo ? `mínimo ${info.minPJ} de ${info.partidosEquipo} partidos (50%)` : "mínimo 50% de partidos jugados";
+    card.appendChild(el(`<div class="hint" style="margin-top:10px">${esc(metric.caption)} · ${minTxt}</div>`));
+
+    const fuera = info.excluded || [];
+    if (fuera.length) {
+      const lista = fuera.map(r => {
+        const falta = Math.max(0, info.minPJ - r.gp);
+        return `<a class="excl-chip" href="#/player/${esc(r.player.id)}"><b>${esc(shortName(r.player.name))}</b><span>${r.gp}/${info.partidosEquipo} PJ · ${falta === 1 ? "falta 1" : "faltan " + falta}</span></a>`;
+      }).join("");
+      box.appendChild(el(`<div class="excl"><div class="excl-title">Aún sin clasificar</div><div class="excl-list">${lista}</div></div>`));
+    }
+    return box;
   }
+
 
   function statsTable(rows) {
     const sorted = [...rows].sort((a, b) => b.s.pts - a.s.pts);
